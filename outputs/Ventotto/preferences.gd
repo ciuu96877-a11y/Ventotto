@@ -3,6 +3,7 @@ var game:Node3D
 var opened:=false
 var volume:=100.0
 var voice_volume:=85.0
+var radio_volume:=70.0
 var sensitivity:=1.0
 var fov:=70.0
 var quality:=2
@@ -18,6 +19,7 @@ func setup(owner_game:Node3D) -> void:
     if saved.load("user://settings.cfg")==OK:
         volume=clampf(saved.get_value("audio","volume",100.0),0,100)
         voice_volume=clampf(saved.get_value("audio","voice",85.0),0,100)
+        radio_volume=clampf(saved.get_value("audio","radio",70.0),0,100)
         sensitivity=clampf(saved.get_value("view","sensitivity",1.0),.3,2.5)
         fov=clampf(saved.get_value("view","fov",70.0),60,95)
         quality=clampi(saved.get_value("graphics","quality",2),0,2)
@@ -34,6 +36,7 @@ func setup(owner_game:Node3D) -> void:
     content.add_child(game.ui.text("НАЛАШТУВАННЯ",29,game.ui.WHITE,true))
     slider(content,"Загальна гучність",0,100,volume,"volume")
     slider(content,"Голоси",0,100,voice_volume,"voice_volume")
+    slider(content,"Радіо",0,100,radio_volume,"radio_volume")
     slider(content,"Чутливість миші",.3,2.5,sensitivity,"sensitivity")
     slider(content,"Кут огляду",60,95,fov,"fov")
     var graphics:HBoxContainer=game.ui.row(content,10)
@@ -107,6 +110,7 @@ func apply() -> void:
     if is_instance_valid(game.announcements):game.announcements.volume_db=linear_to_db(maxf(.0001,voice_volume/100.0))-4.0
     if game.encounters!=null:game.encounters.voice_player.volume_db=linear_to_db(maxf(.0001,voice_volume/100.0))-4.0
     if game.life!=null:game.life.voice_db=linear_to_db(maxf(.0001,voice_volume/100.0))-5.0
+    if game.radio!=null:game.radio.gain=linear_to_db(maxf(.0001,radio_volume/70.0))
     game.weather.rain.multimesh.visible_instance_count=[3000,6500,10000][quality]
     game.weather.splashes.multimesh.visible_instance_count=[90,200,360][quality]
     game.view.far=[180.0,250.0,310.0][quality]
@@ -124,6 +128,7 @@ func save() -> void:
     var file:=ConfigFile.new()
     file.set_value("audio","volume",volume)
     file.set_value("audio","voice",voice_volume)
+    file.set_value("audio","radio",radio_volume)
     file.set_value("audio","subtitles",subtitles)
     file.set_value("help","tutorial",tutorial)
     file.set_value("view","sensitivity",sensitivity)

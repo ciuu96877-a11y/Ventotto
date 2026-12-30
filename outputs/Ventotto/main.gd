@@ -12,6 +12,7 @@ const NpcLife = preload("res://npc_life.gd")
 const Preferences = preload("res://preferences.gd")
 const Achievements = preload("res://achievements.gd")
 const Tutorial = preload("res://tutorial.gd")
+const Radio = preload("res://radio.gd")
 const Cab = preload("res://cab.gd")
 const Display = preload("res://display.gd")
 const CAST = ["luca","giulia","samir","elena","amina","marco","mei","matteo","babusia","anna","ravi","didus","sofia","enzo","fatima","yuki","nadia","pietro","ada","noah","clara","ren"]
@@ -20,8 +21,10 @@ const GRANDMOTHER := 8
 const GRANDFATHER := 11
 const GRANDMOTHER_STOP := 3
 const GRANDFATHER_EXIT := 5
-# Passengers use the middle and rear doors; the front door beside the cab stays shut.
+# People board through the middle and rear doors. The front door beside the driver is for getting off only.
 const PASSENGER_DOORS := [-.81,-5.94]
+const FRONT_DOOR := 2
+const EXIT_DOORS := [-.81,-5.94,5.63]
 const EXTRA_RIDERS := 3 # People waiting at each stop besides the regulars.
 const CROWD := [14,24,34] # Pedestrians on the pavements, by graphics quality.
 const CHAT_PAIRS := 3
@@ -29,10 +32,12 @@ const TOP_SPEED := 17.5
 const WALK_PACE := 1.22 # Ground speed in m/s that the Walk clip covers at normal playback.
 const SEAT_EYE := Vector3(.028,2.29,5.73)
 const STAND_EYE := Vector3(.028,2.54,5.72) # Under the windshield header, which ends at 2.59 m.
+const SEAT_PITCH := -.19
 const STAND_SPOT := Vector2(.028,5.46) # Where the driver stands at the controls: x and z in tram space.
-# Floor the driver can walk on: the aisle, the gap to the right of the driver's seat, the cab
-# in front of the seat, and the two door vestibules. Each is [x from, x to, z from, z to].
-const WALKABLE := [[-.32,.32,-6.15,5.05],[.26,.86,4.85,5.55],[-.60,.86,5.40,5.95],[.32,.95,-1.25,-.37],[.32,.95,-6.35,-5.50]]
+const GATEWAY := Vector2(.36,4.83) # The gate in the partition between the saloon and the cab.
+# Floor the driver can walk on: the aisle, the gateway behind the driver's seat, the gap beside
+# it, the cab in front of the seat, and the two door vestibules. Each is [x from, x to, z from, z to].
+const WALKABLE := [[-.32,.32,-6.15,4.60],[.26,.46,4.30,5.0],[.30,.86,4.90,5.55],[-.60,.86,5.40,5.95],[.32,.95,-1.25,-.37],[.32,.95,-6.35,-5.50]]
 static var restart_now := false
 const CAPTIONS := {
     "welcome":"Доброго дня! Сідайте, будь ласка. Це перший трамвай, до залізничного вокзалу. Обережно, тут сходинка.",
@@ -87,6 +92,9 @@ var acceleration := 0.0
 var third_person := false
 var upright := false
 var stance := 0.0
+var returning := false # Walking back to the seat by themself after G.
+var face_front := false # The view turns back to the windshield while sitting down.
+var blocked_for := 0.0
 var foot := STAND_SPOT # The standing driver's position inside the tram.
 var foot_speed := 0.0
 var stride := 0.0
@@ -103,6 +111,7 @@ var life: Node
 var preferences: Node
 var achievements: Node
 var tutorial: Node
+var radio: Node3D
 var crash_still_time := 0.0
 var rain_loop: AudioStreamPlayer
 var web_chunk_timer := 0.0
@@ -185,7 +194,7 @@ func _ready() -> void:
             mesh.hide()
         var p := vehicle.to_local(mesh.global_position)
         if p.x > 1.1 and (tag.begins_with("folding door lower leaf") or tag.begins_with("door kick plate") or tag.begins_with("door hinge") or tag.begins_with("window jamb") or tag.begins_with("window rail") or tag.begins_with("side pane")):
-            for z: float in PASSENGER_DOORS:
+            for z: float in EXIT_DOORS:
                 if absf(p.z-z)<.48:
                     doors.append(mesh)
                     home.append(mesh.position)
@@ -262,6 +271,9 @@ func _ready() -> void:
     tutorial = Tutorial.new()
     add_child(tutorial)
     tutorial.setup(self)
+    radio = Radio.new()
+    cab.add_child(radio)
+    radio.setup(self)
     if OS.has_feature("web"): print("WEB_INIT: audio")
     setup_audio()
     preferences.apply()
@@ -272,7 +284,7 @@ func _ready() -> void:
             if child is GeometryInstance3D:
                 child.visible=child.position.distance_to(vehicle.position)<165.
         print("WEB_INIT: ready")
-    transit.resize(PASSENGER_DOORS.size())
+    transit.resize(EXIT_DOORS.size())
     if restart_now:
         restart_now = false
         begin_run.call_deferred()
@@ -438,13 +450,18 @@ func update_camera(dt: float) -> void:
     third_pivot.global_position = third_pivot.global_position.lerp(vehicle.global_position + Vector3.UP * 1.8, 1.0-exp(-dt*9.0))
     third_arm.rotation = Vector3(third_pitch, PI + target_heading + third_yaw, 0)
     # G: the driver stands up at the controls or sits back on the stool. Standing, they can walk.
-    stance = move_toward(stance,1.0 if upright else 0.0,(0.0 if paused else dt)*1.7)
+    stance = move_toward(stance,1.0 if upright else 0.0,(0.0 if paused else dt)*2.6)
     if not upright: foot = foot.move_toward(STAND_SPOT,dt*2.5)
     driver.upright = stance
     driver.roam = upright and stance>.98 and (foot.distance_to(STAND_SPOT)>.2 or foot_speed>.05)
     driver.roam_at = Vector3(foot.x,1.082,foot.y)
     driver.roam_yaw = yaw
     driver.roam_speed = foot_speed
+    if face_front and not paused:
+        yaw = lerp_angle(yaw,0.0,1.0-exp(-dt*9.0))
+        pitch = lerpf(pitch,SEAT_PITCH,1.0-exp(-dt*9.0))
+        if stance<.01 and absf(yaw)<.02: face_front = false
+        update_view()
     var limit := lerpf(2.11,PI,stance)
     if stance>.98: yaw = wrapf(yaw,-PI,PI)
     elif absf(yaw)>limit:
@@ -476,6 +493,7 @@ func _input(event: InputEvent) -> void:
             third_yaw -= event.relative.x * 0.003*preferences.sensitivity
             third_pitch = clampf(third_pitch-event.relative.y*0.0025*preferences.sensitivity, -1.1, 0.25)
             return
+        face_front = false
         var limit := lerpf(2.11,PI,stance)
         yaw -= event.relative.x*.0022*preferences.sensitivity
         yaw = wrapf(yaw,-PI,PI) if stance>.98 else clampf(yaw,-limit,limit)
@@ -515,7 +533,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
         return
     if not driving or paused: return
     if upright and key in [KEY_A,KEY_D,KEY_W,KEY_S]: return # Walking keys while on foot.
-    if upright and not at_controls() and key in [KEY_E,KEY_Q,KEY_Z,KEY_K,KEY_F,KEY_V,KEY_L,KEY_B,KEY_SPACE]:
+    if upright and not at_controls() and key in [KEY_E,KEY_Q,KEY_Z,KEY_K,KEY_F,KEY_V,KEY_L,KEY_B,KEY_T,KEY_SPACE]:
         notify("Органи керування біля пульта · поверніться до кабіни")
         return
     match key:
@@ -529,6 +547,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
         KEY_V: operate("wiper",1)
         KEY_L: operate("headlights",1)
         KEY_B: operate("bell",1)
+        KEY_T: operate("radio",1)
         KEY_SPACE: operate("emergency",1)
         KEY_H: ui.toggle_route()
         KEY_M: toggle_voice()
@@ -537,13 +556,58 @@ func _unhandled_key_input(event: InputEvent) -> void:
         KEY_ENTER:
             if finished: restart_run()
 
-## G (or N) when no passenger is waiting for the driver.
+## G (or N) when no passenger is waiting for the driver: stand up, or go back and sit down from anywhere.
 func toggle_stance() -> void:
-    if upright and not (foot.y>5.3 and absf(foot.x-STAND_SPOT.x)<.75):
-        notify("Сісти можна лише в кабіні · поверніться до пульта")
+    face_front = false
+    if not upright:
+        upright = true
+        returning = false
+        notify("Ви встали · W A S D — ходьба · ЛКМ — удар · G — на місце")
+    elif at_controls():
+        sit_down()
+    elif returning:
+        returning = false
+        notify("Ви зупинилися · G — на місце")
+    else:
+        returning = true
+        blocked_for = 0.0
+        notify("Ви повертаєтеся на місце · G або W A S D — зупинитися")
+
+func sit_down() -> void:
+    returning = false
+    upright = false
+    face_front = true
+    notify("Ви сіли на місце · G — встати")
+
+## The next point on the way from anywhere in the tram round the seat to the controls.
+func way_back() -> Vector2:
+    if foot.y>=5.42: return STAND_SPOT
+    if foot.y>=4.93 and foot.x>=.36: return Vector2(.40,5.47)
+    if foot.y>=4.50: return Vector2(.40,4.96)
+    if absf(foot.x)>.34: return Vector2(0.0,foot.y)
+    return Vector2(.28,4.55)
+
+func walk_back(dt: float) -> void:
+    if stance<.98: return
+    if foot.distance_to(STAND_SPOT)<.03:
+        sit_down()
         return
-    upright = not upright
-    notify("Ви встали · W A S D — ходьба · ЛКМ — удар · G — сісти" if upright else "Ви сіли на місце · G — встати")
+    var goal := way_back()
+    var target := foot.move_toward(goal,2.1*dt)
+    # Someone in the aisle: wait a moment for them to pass, then squeeze by.
+    if crowded(target) and blocked_for<.8:
+        blocked_for += dt
+        return
+    if not crowded(target): blocked_for = 0.0
+    if gate_in_the_way(target): return
+    var step := target-foot
+    foot_speed = step.length()/dt
+    foot = target
+    # The last steps in front of the seat are taken facing the windshield already.
+    var heading := 0.0 if foot.y>5.3 else atan2(step.x,step.y)
+    yaw = lerp_angle(yaw,heading,1.0-exp(-dt*7.0))
+    pitch = lerpf(pitch,SEAT_PITCH,1.0-exp(-dt*3.0))
+    update_view()
 
 ## Seated, or standing close enough to reach the controls.
 func at_controls() -> bool:
@@ -565,20 +629,47 @@ func crowded(point: Vector2) -> bool:
 ## Walks the standing driver through the cab and saloon. `move` is right / forward input.
 func step_on_foot(move: Vector2,dt: float) -> void:
     foot_speed = 0.
+    if move.length()>.01: returning = false
+    if returning:
+        walk_back(dt)
+        drop_traction()
+        return
     if not upright or stance<.98 or move.length()<.01: return
     move = move.limit_length(1.)
     var forward := Vector2(sin(yaw),cos(yaw))
     var right := Vector2(-cos(yaw),sin(yaw))
     var step := (forward*move.y+right*move.x)*1.5*dt
+    var aside := round_the_seat(step)
     # Slide along walls and benches instead of stopping dead.
-    for target: Vector2 in [foot+step,foot+Vector2(step.x,0),foot+Vector2(0,step.y)]:
-        if target==foot or not walkable(target) or crowded(target): continue
+    for target: Vector2 in [foot+step,foot+aside,foot+Vector2(step.x,0),foot+Vector2(0,step.y)]:
+        if target==foot or not walkable(target) or crowded(target) or gate_in_the_way(target): continue
         foot_speed = foot.distance_to(target)/dt
         foot = target
         break
-    if not at_controls() and throttle>0:
-        throttle = 0
-        notify("Ви відійшли від пульта · тягу скинуто")
+    drop_traction()
+
+## The way into the cab bends through the gate and round the seat: walking straight on slides the driver along it.
+func round_the_seat(step: Vector2) -> Vector2:
+    if absf(step.y)<absf(step.x)*.5: return Vector2.ZERO
+    var entering := step.y>0.0 and foot.y>4.4 and foot.y<5.05
+    var leaving := step.y<0.0 and foot.y>4.25 and foot.y<5.65
+    if not entering and not leaving: return Vector2.ZERO
+    var lane := .40 if foot.y>4.55 else .29
+    return Vector2(clampf(lane-foot.x,-step.length(),step.length()),0)
+
+## The driver does not walk through the gate before it has swung aside.
+func gate_in_the_way(point: Vector2) -> bool:
+    return cab.gate_open<.75 and absf(point.y-GATEWAY.y)<.26 and absf(point.y-GATEWAY.y)<absf(foot.y-GATEWAY.y)
+
+func someone_at_gate() -> bool:
+    if upright and stance>.98 and foot.distance_to(GATEWAY)<(.60 if foot.y<5.35 else .1): return true
+    var p: Node3D = transit[FRONT_DOOR]
+    return is_instance_valid(p) and Vector2(p.position.x,p.position.z).distance_to(GATEWAY)<.72
+
+func drop_traction() -> void:
+    if at_controls() or throttle<=0: return
+    throttle = 0
+    notify("Ви відійшли від пульта · тягу скинуто")
 
 func person_in_reach() -> Node3D:
     if not upright or stance<.98: return null
@@ -635,6 +726,7 @@ func operate(which: String, delta: int) -> void:
             headlights = not headlights
             beam.visible = headlights
             sound("notch")
+        "radio": radio.next()
         "bell":
             sound("bell")
             achievements.note("bell")
@@ -956,14 +1048,15 @@ func move_people(dt: float) -> void:
         if walk_to(p,p.get_meta("spot"),dt,2.46 if p==grandmother else 1.30):
             p.rotation.y = lerp_angle(p.rotation.y,p.get_meta("life_face",line.heading(distance)-PI/2),minf(dt*6,1))
     if not doors_open or opened_amount<.70: return
-    for door in PASSENGER_DOORS.size(): use_door(door,dt)
+    for door in EXIT_DOORS.size(): use_door(door,dt)
 
 ## One person at a time passes through each door: those getting off first, then those waiting.
 func use_door(door: int,dt: float) -> void:
-    var gate: float = PASSENGER_DOORS[door]
+    var gate: float = EXIT_DOORS[door]
     var p: Node3D = transit[door]
     if is_instance_valid(p):
         if not life.rise(p): return # Still getting up from the bench.
+        if door==FRONT_DOOR and (driver_in_the_way(p,dt) or (cab.gate_open<.7 and p.position.z>4.5 and p.position.z<4.7)): return
         var path: Array = p.get_meta("path")
         var step: int = p.get_meta("path_step")
         if step==0 and not p.get_meta("boarding"): path[0] = Vector3(0,1.08,p.position.z)
@@ -992,14 +1085,14 @@ func use_door(door: int,dt: float) -> void:
                 achievements.unlock("grandpa")
         return
     for q in outgoing:
-        var nearest := 0
-        for d in PASSENGER_DOORS.size():
-            if absf(q.position.z-PASSENGER_DOORS[d])<absf(q.position.z-PASSENGER_DOORS[nearest]): nearest = d
-        if nearest!=door: continue
+        if door_out(q)!=door: continue
         outgoing.erase(q)
         onboard.erase(q)
         q.set_meta("boarding",false)
-        q.set_meta("path",[Vector3.ZERO,Vector3(0,1.08,gate),Vector3(.56,1.08,gate),Vector3(1.12,.78,gate),Vector3(1.5,.286,gate)])
+        var way := [Vector3.ZERO,Vector3(0,1.08,gate)]
+        if door==FRONT_DOOR: way = [Vector3.ZERO,Vector3(.10,1.08,4.35),Vector3(.40,1.08,4.95),Vector3(.43,1.08,5.38)] # Through the gate, round the driver's seat.
+        way.append_array([Vector3(.56,1.08,gate),Vector3(1.12,.78,gate),Vector3(1.5,.286,gate)])
+        q.set_meta("path",way)
         q.set_meta("path_step",0)
         transit[door] = q
         return
@@ -1018,6 +1111,24 @@ func use_door(door: int,dt: float) -> void:
         q.set_meta("path_step",0)
         transit[door] = q
         return
+
+## The nearest door to get off by. The front one is left out while someone is with the driver there.
+func door_out(p: Node3D) -> int:
+    var best := 0
+    for d in EXIT_DOORS.size():
+        if d==FRONT_DOOR and encounters.busy_in_front(): continue
+        if absf(p.position.z-EXIT_DOORS[d])<absf(p.position.z-EXIT_DOORS[best]): best = d
+    return best
+
+## A passenger heading for the front door lets a driver on foot pass, but does not wait forever.
+func driver_in_the_way(p: Node3D,dt: float) -> bool:
+    if not upright or p.position.z>5.5 or Vector2(p.position.x,p.position.z).distance_to(foot)>.75 or foot.y<p.position.z:
+        return false
+    var waited: float = p.get_meta("held",0.0)+dt
+    p.set_meta("held",waited)
+    if waited>2.5: return false
+    play(p,"Idle")
+    return true
 
 ## A passenger who got off walks away along the pavement like everyone else.
 func join_street(p: Node3D) -> void:
@@ -1066,6 +1177,7 @@ func _physics_process(dt: float) -> void:
     update_camera(dt)
     tutorial.tick(dt)
     achievements.tick(dt)
+    radio.tick(dt)
     if derailed:
         derail_time += dt
         velocity = crash.linear_velocity.length()
@@ -1100,6 +1212,7 @@ func _physics_process(dt: float) -> void:
             move.y = float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))-float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN))
             move.x = float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
         step_on_foot(move,dt)
+        cab.swing_gate(someone_at_gate(),dt)
         life.tick(dt)
         var moving := absf(velocity)
         audio_roll.volume_db = lerpf(-60.,-18.,clampf(moving/10.,0,1))

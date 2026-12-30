@@ -6,7 +6,7 @@ const AMBER := Color("#ffc250")
 const GREEN := Color("#94ca50")
 const ALERT := Color("#ff9a58")
 const BACK := Color("#262b38b9")
-const CONTROL_NAMES := {"traction":"Контролер тяги","brake":"Пневматичне гальмо","master":"Головний вимикач","reverser":"Коробка передач","doors":"Двері","wiper":"Склоочисник","headlights":"Фара","bell":"Дзвінок"}
+const CONTROL_NAMES := {"traction":"Контролер тяги","brake":"Пневматичне гальмо","master":"Головний вимикач","reverser":"Коробка передач","doors":"Двері","wiper":"Склоочисник","headlights":"Фара","bell":"Дзвінок","radio":"Радіо"}
 
 class TramIcon extends Control:
     var tint := Color("#94ca50")
@@ -232,9 +232,9 @@ func setup(game: Node) -> void:
     alert_row.add_child(alert_text)
 
     controls_panel = card(hud,Color("#292c36a4"),false)
-    anchor(controls_panel,Control.PRESET_BOTTOM_LEFT,17,-266,208,-33)
+    anchor(controls_panel,Control.PRESET_BOTTOM_LEFT,17,-285,208,-33)
     var keys := col(controls_panel,2)
-    for item in [["A / D","Тяга"],["Q / E","Гальмо"],["Z","Коробка передач"],["K","Живлення"],["F","Двері"],["Space","Екстр. гальмо"],["B","Дзвінок"],["L / V","Фара / двірник"],["G","Встати · пасажир"],["W A S D","Ходьба стоячи"],["ЛКМ","Удар стоячи"]]:
+    for item in [["A / D","Тяга"],["Q / E","Гальмо"],["Z","Коробка передач"],["K","Живлення"],["F","Двері"],["Space","Екстр. гальмо"],["B","Дзвінок"],["T","Радіо"],["L / V","Фара / двірник"],["G","Встати / на місце"],["W A S D","Ходьба стоячи"],["ЛКМ","Удар стоячи"]]:
         var key_row := row(keys,6)
         var key := text(item[0],12,AMBER,true)
         key.custom_minimum_size.x = 53
@@ -292,7 +292,7 @@ func setup(game: Node) -> void:
     summary.add_child(HSeparator.new())
     summary.add_child(text("ПЕРШИЙ РЕЙС",12,AMBER,true))
     summary.add_child(text("F — відчинити двері й дочекатися пасажирів.\nK — живлення, Z — коробка передач: вперед.\nQ × 4 — відпустити гальмо, D — дати тягу.",15,WHITE))
-    summary.add_child(text("Миша — огляд кабіни й керування приладами.\nR — камера, G — встати й ходити, Tab — маршрут, M — озвучення, Esc — пауза.",13,FAINT))
+    summary.add_child(text("Миша — огляд кабіни й керування приладами, T — радіо.\nR — камера, G — встати й ходити, Tab — маршрут, M — озвучення, Esc — пауза.",13,FAINT))
     action_button = Button.new()
     action_button.text = "Грати · Enter"
     action_button.custom_minimum_size.y = 43

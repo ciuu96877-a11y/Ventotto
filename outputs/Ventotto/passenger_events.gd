@@ -147,9 +147,14 @@ func enter() -> void:
     update_view()
     refresh()
 
+## Someone stands in the aisle by the cab, or the driver is dealing with them there.
+func busy_in_front() -> bool:
+    return interacting or (is_instance_valid(actor) and phase in ["approach","waiting","dialogue","fight","help"])
+
 func leave() -> void:
     if not interacting:return
     interacting=false
+    if game.upright:game.returning=true # A driver who came on foot goes back to the seat.
     game.driver.set_standing(false)
     game.view.position=saved_view
     game.yaw=saved_yaw

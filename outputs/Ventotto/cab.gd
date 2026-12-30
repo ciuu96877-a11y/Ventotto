@@ -10,6 +10,7 @@ const CONTROLS = {
     "headlights":Vector3(-.086,1.690,6.145),
     "wiper":Vector3(0,1.690,6.145),
     "bell":Vector3(.086,1.690,6.145),
+    "radio":Vector3(-.44,2.06,6.40),
 }
 
 var controls := CONTROLS
@@ -17,6 +18,8 @@ var pivots := {}
 var lights := {}
 var wiper_phase := 0.0
 var cabin: Node3D
+var gate: Node3D # The half-door in the partition between the cab and the saloon.
+var gate_open := 0.0
 
 func setup() -> void:
     cabin = VISUAL.instantiate()
@@ -36,6 +39,82 @@ func setup() -> void:
     bounce.omni_range = 2.4
     add_child(bounce)
     bounce.position = Vector3(.10,2.76,5.55)
+
+## The model has one solid panel and a rail right across the aisle. Split both at GATE_POST: the part
+## towards the front door swings into the cab on the post by the bench.
+const GATE_POST := .07
+const GATE_HINGE := .645
+
+func hang_gate(detail: Node3D) -> void:
+    gate = Node3D.new()
+    add_child(gate)
+    gate.position = Vector3(GATE_HINGE,0,4.83)
+    for node: MeshInstance3D in detail.find_children("*","MeshInstance3D",true,false):
+        var tag := str(node.name).to_lower()
+        if "oak" in tag: split_piece(node,AABB(Vector3(-.70,1.05,4.78),Vector3(1.40,.82,.10)))
+        elif "brass fittings" in tag: split_piece(node,AABB(Vector3(-.66,1.97,4.80),Vector3(1.32,.08,.06)))
+    var brass := StandardMaterial3D.new()
+    brass.albedo_color = Color("#a9803c")
+    brass.metallic = .8
+    brass.roughness = .36
+    for post: Array in [[self,GATE_POST-.012,1.08,2.05,4.83],[gate,GATE_POST+.05-GATE_HINGE,1.82,2.0,0.0],[gate,-.05,1.82,2.0,0.0]]:
+        var bar := MeshInstance3D.new()
+        var shape := CylinderMesh.new()
+        shape.top_radius = .013
+        shape.bottom_radius = .013
+        shape.height = post[3]-post[2]
+        shape.radial_segments = 12
+        shape.rings = 1
+        bar.mesh = shape
+        bar.material_override = brass
+        (post[0] as Node3D).add_child(bar)
+        bar.position = Vector3(post[1],(post[2]+post[3])*.5,post[4])
+
+## Takes the triangles inside `box` out of a merged mesh and puts them back as a fixed part and a gate part.
+func split_piece(node: MeshInstance3D,box: AABB) -> void:
+    var here := global_transform.affine_inverse()*node.global_transform if node.is_inside_tree() else node.transform
+    var arrays := node.mesh.surface_get_arrays(0)
+    var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+    var kept := PackedInt32Array()
+    var taken := PackedInt32Array()
+    for i in range(0,indices.size(),3):
+        var inside := true
+        for k in 3: inside = inside and box.has_point(here*points[indices[i+k]])
+        for k in 3: (taken if inside else kept).append(indices[i+k])
+    if taken.is_empty(): return
+    var material := node.material_override if node.material_override!=null else node.get_active_material(0)
+    arrays[Mesh.ARRAY_INDEX] = kept
+    var rest := ArrayMesh.new()
+    rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+    rest.surface_set_material(0,node.mesh.surface_get_material(0))
+    node.mesh = rest
+    var left := INF
+    var right := -INF
+    for i in taken:
+        var x := (here*points[i]).x
+        left = minf(left,x)
+        right = maxf(right,x)
+    for part: Array in [[self,left,GATE_POST-.02,Vector3.ZERO],[gate,GATE_POST+.005,GATE_HINGE-.01,gate.position]]:
+        var tool := SurfaceTool.new()
+        tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+        for i in taken:
+            var p := here*points[i]
+            p.x = remap(p.x,left,right,part[1],part[2])
+            if arrays[Mesh.ARRAY_TEX_UV]!=null: tool.set_uv(arrays[Mesh.ARRAY_TEX_UV][i])
+            tool.set_normal((here.basis*arrays[Mesh.ARRAY_NORMAL][i]).normalized())
+            tool.add_vertex(p-(part[3] as Vector3))
+        tool.generate_tangents()
+        var piece := MeshInstance3D.new()
+        piece.mesh = tool.commit()
+        piece.material_override = material
+        (part[0] as Node3D).add_child(piece)
+
+## The gate swings out of the way of whoever is passing and falls shut behind them.
+func swing_gate(wanted: bool,dt: float) -> void:
+    if gate==null: return
+    gate_open = move_toward(gate_open,1.0 if wanted else 0.0,dt*(3.2 if wanted else 1.6))
+    gate.rotation.y = smoothstep(0.0,1.0,gate_open)*1.52
 
 func finish_interior(tram: Node3D) -> void:
     var detail := preload("res://assets/interior/details.glb").instantiate()
@@ -62,6 +141,7 @@ func finish_interior(tram: Node3D) -> void:
         for node: MeshInstance3D in detail.find_children("*","MeshInstance3D",true,false):
             if "oak" in str(node.name).to_lower(): node.material_override=oak
             if "upholstery" in str(node.name).to_lower() and upholstery != null: node.material_override=upholstery
+    hang_gate(detail)
     for z in [-4.8,-2.4,0.0,2.4,4.5]:
         var light := OmniLight3D.new()
         light.position=Vector3(0,2.70,z)

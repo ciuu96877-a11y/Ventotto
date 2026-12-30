@@ -4,7 +4,7 @@ features:
   - name: Посадка і висадка
     page: features/passengers/boarding.md
     links: [README.md]
-    code: [outputs/Ventotto/main.gd, outputs/Ventotto/npc_life.gd, outputs/Ventotto/passenger_events.gd, outputs/Ventotto/display.gd]
+    code: [outputs/Ventotto/main.gd, outputs/Ventotto/cab.gd, outputs/Ventotto/npc_life.gd, outputs/Ventotto/passenger_events.gd, outputs/Ventotto/display.gd]
     tests: []
   - name: Життя пасажирів і розмови
     page: features/passengers/life.md

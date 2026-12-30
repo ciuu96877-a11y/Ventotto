@@ -22,4 +22,4 @@
 
 ## Базовий коміт
 
-Вікі написана за кодом коміту `d3b4777` (Add a first-shift guide and achievements).
+Вікі написана за кодом коміту `bf69e8a` (Add a cab radio, front-door exits and an easy way back to the seat).

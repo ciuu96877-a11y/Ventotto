@@ -34,5 +34,10 @@ features:
   - name: Встати й ходити
     page: features/driving/standing.md
     links: [README.md, outputs/Ventotto/display.gd]
-    code: [outputs/Ventotto/main.gd, outputs/Ventotto/driver.gd, outputs/Ventotto/passenger_events.gd, outputs/Ventotto/display.gd]
+    code: [outputs/Ventotto/main.gd, outputs/Ventotto/cab.gd, outputs/Ventotto/driver.gd, outputs/Ventotto/passenger_events.gd, outputs/Ventotto/display.gd]
+    tests: []
+  - name: Радіо в кабіні
+    page: features/driving/radio.md
+    links: [README.md, outputs/Ventotto/display.gd]
+    code: [outputs/Ventotto/radio.gd, outputs/Ventotto/main.gd, outputs/Ventotto/cab.gd, outputs/Ventotto/preferences.gd, outputs/Ventotto/assets/radio, art/radio_music.py]
     tests: []

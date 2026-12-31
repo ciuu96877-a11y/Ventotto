@@ -25,9 +25,9 @@ func setup(owner_game:Node3D) -> void:
         quality=clampi(saved.get_value("graphics","quality",2),0,2)
         subtitles=saved.get_value("audio","subtitles",true)
         tutorial=saved.get_value("help","tutorial",true)
-    game.ui.anchor(game.ui.title_card,Control.PRESET_CENTER_LEFT,45,-235,479,235)
     var settings:Button=game.ui.menu_button("Налаштування")
-    game.ui.action_button.get_parent().add_child(settings)
+    settings.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+    game.ui.menu_row.add_child(settings)
     settings.pressed.connect(show_settings)
     panel=game.ui.card(game.ui.menu,Color("#222b3af5"))
     game.ui.anchor(panel,Control.PRESET_CENTER,-285,-272,285,272)

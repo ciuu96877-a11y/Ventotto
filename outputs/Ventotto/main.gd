@@ -13,14 +13,14 @@ const Preferences = preload("res://preferences.gd")
 const Achievements = preload("res://achievements.gd")
 const Tutorial = preload("res://tutorial.gd")
 const Radio = preload("res://radio.gd")
+const Roster = preload("res://roster.gd")
+const Shift = preload("res://shift.gd")
+const Timetable = preload("res://timetable.gd")
+const Feel = preload("res://feel.gd")
+const Shop = preload("res://shop.gd")
 const Cab = preload("res://cab.gd")
 const Display = preload("res://display.gd")
 const CAST = ["luca","giulia","samir","elena","amina","marco","mei","matteo","babusia","anna","ravi","didus","sofia","enzo","fatima","yuki","nadia","pietro","ada","noah","clara","ren"]
-const GROUP = [0,3,5,8,11,15,17,20,22,22]
-const GRANDMOTHER := 8
-const GRANDFATHER := 11
-const GRANDMOTHER_STOP := 3
-const GRANDFATHER_EXIT := 5
 # People board through the middle and rear doors. The front door beside the driver is for getting off only.
 const PASSENGER_DOORS := [-.81,-5.94]
 const FRONT_DOOR := 2
@@ -112,6 +112,11 @@ var preferences: Node
 var achievements: Node
 var tutorial: Node
 var radio: Node3D
+var roster := Roster.new()
+var shift: Node
+var timetable: Node
+var feel: Node
+var shop: Node
 var crash_still_time := 0.0
 var rain_loop: AudioStreamPlayer
 var web_chunk_timer := 0.0
@@ -150,6 +155,7 @@ var walker_serial := 0
 var grandmother: Node3D
 var grandfather: Node3D
 var grandfather_requested := false
+var grandfather_exit := 0 # The stop where he asks to be let out: the one after he boards.
 var people_scenes := {}
 
 func _ready() -> void:
@@ -265,6 +271,15 @@ func _ready() -> void:
     encounters=PassengerEvents.new()
     add_child(encounters)
     encounters.setup(self)
+    shift = Shift.new()
+    add_child(shift)
+    shift.setup(self)
+    timetable = Timetable.new()
+    add_child(timetable)
+    timetable.setup(self)
+    feel = Feel.new()
+    add_child(feel)
+    feel.setup(self)
     achievements = Achievements.new()
     add_child(achievements)
     achievements.setup(self)
@@ -274,9 +289,13 @@ func _ready() -> void:
     radio = Radio.new()
     cab.add_child(radio)
     radio.setup(self)
+    shop = Shop.new()
+    add_child(shop)
+    shop.setup(self)
     if OS.has_feature("web"): print("WEB_INIT: audio")
     setup_audio()
     preferences.apply()
+    shop.apply()
     move_vehicle()
     update_view()
     if OS.has_feature("web"):
@@ -344,15 +363,18 @@ func sound(name: String) -> void:
 
 func begin_run() -> void:
     if driving: return
+    roster.deal()
     # Every shift has its own weather, and it keeps changing along the route.
     rain_target = randf_range(.65,1.) if randf()<.35 else 0.
     rain = rain_target
     puddles = .85 if rain_target>0. else 0.
     weather_left = randf_range(60.,130.) if rain_target>0. else randf_range(80.,170.)
+    shift.begin()
     update_sky(0.)
     start()
 
 func restart_run() -> void:
+    Shift.carry = {}
     restart_now = true
     get_tree().reload_current_scene()
 
@@ -414,7 +436,7 @@ func start() -> void:
         driving = true
         audio_motor.play()
         audio_roll.play()
-        speak("welcome")
+        if not shift.resumed: speak("welcome")
     paused = false
     rain_loop.stream_paused = false
     announcements.stream_paused = false
@@ -424,6 +446,7 @@ func start() -> void:
 
 func pause() -> void:
     paused = true
+    shift.bank()
     rain_loop.stream_paused = true
     announcements.stream_paused = true
     life.hush(true)
@@ -476,7 +499,7 @@ func update_camera(dt: float) -> void:
         # At the console the eyes lean over the controls; walking, they stay closer to the body.
         var ahead := lerpf(STAND_EYE.z-STAND_SPOT.y,.17,clampf(foot.distance_to(STAND_SPOT)/.5,0.0,1.0))
         var on_foot := Vector3(foot.x,STAND_EYE.y+bob,foot.y)+Vector3(sin(yaw),0,cos(yaw))*ahead
-        view.position = SEAT_EYE.lerp(on_foot,rise)+Vector3(0,0,sin(rise*PI)*.07)+inertia
+        view.position = SEAT_EYE.lerp(on_foot,rise)+Vector3(0,0,sin(rise*PI)*.07)+inertia+feel.offset
     driver.animate_controls(cab, 0.0 if paused else dt)
     if encounters!=null: encounters.update_view()
     weather.update_weather(dt, third_view if third_person else view, wiper, paused)
@@ -488,6 +511,7 @@ func update_view() -> void:
 
 func _input(event: InputEvent) -> void:
     if encounters!=null and encounters.handle_input(event): return
+    if shift.opened or shop.opened: return
     if event is InputEventMouseMotion and driving and not paused:
         if third_person:
             third_yaw -= event.relative.x * 0.003*preferences.sensitivity
@@ -511,6 +535,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo: return
     if encounters!=null and encounters.interacting and event.physical_keycode!=KEY_ESCAPE: return
     var key := (event as InputEventKey).physical_keycode
+    if shop.opened:
+        if key==KEY_ESCAPE: shop.close_window()
+        return
+    if shift.opened and shift.key(key): return
     if preferences.opened:
         if key==KEY_ESCAPE:preferences.close_settings()
         return
@@ -728,7 +756,7 @@ func operate(which: String, delta: int) -> void:
             sound("notch")
         "radio": radio.next()
         "bell":
-            sound("bell")
+            sound(shop.bell())
             achievements.note("bell")
         "emergency":
             if emergency:
@@ -759,6 +787,9 @@ func toggle_doors() -> void:
             throttle = 0
             brake = 4
             notify("Рейс завершено")
+        else:
+            timetable.depart()
+        shift.bank()
         sound("air")
         return
     if absf(velocity)>.11:
@@ -768,6 +799,7 @@ func toggle_doors() -> void:
     else:
         velocity = 0
         doors_open = true
+        timetable.arrive()
         if next_stop==Route.STOPS.size()-1:
             speak("railway")
         throttle = 0
@@ -866,22 +898,23 @@ func spare_cast() -> int:
     var busy := {}
     for p in onboard+queued+outgoing+transit:
         if is_instance_valid(p): busy[p.get_meta("cast_index",-1)] = true
-    var soon: int = GROUP[mini(next_stop+4,GROUP.size()-1)]
+    for index in roster.due(next_stop,next_stop+4): busy[index] = true
     for n in CAST.size():
         var index := (n*7+next_stop*5+stop_order*3)%CAST.size()
-        if not busy.has(index) and not (index>=GROUP[next_stop] and index<soon): return index
+        if not busy.has(index): return index
     return -1
 
 func stage_people() -> void:
     if next_stop>=Route.STOPS.size() or absf(distance_to_stop())>115.: return
     if current_group!=next_stop:
         current_group = next_stop
-        next_spawn = GROUP[next_stop]
+        next_spawn = Roster.GROUP[next_stop]
         extras_left = (1 if OS.has_feature("web") else EXTRA_RIDERS) if next_stop<Route.STOPS.size()-1 else 0
         stop_order = 0
-    var regular: bool = next_spawn<GROUP[next_stop+1]
-    var late: bool = regular and next_spawn==GRANDMOTHER and next_stop==GRANDMOTHER_STOP
-    var index := next_spawn
+    var regular: bool = next_spawn<Roster.GROUP[next_stop+1]
+    var role: String = roster.role(next_spawn) if regular else ""
+    var late := role=="grandmother"
+    var index: int = roster.order[next_spawn] if regular else -1
     if not regular or (late and distance_to_stop()>36.):
         # Besides the regulars, a few more people wait at every stop.
         if extras_left<=0: return
@@ -904,16 +937,18 @@ func stage_people() -> void:
     p.set_meta("door",door)
     p.rotation.y = line.heading(from)+(PI if door==0 else 0.)
     if regular:
-        p.set_meta("destination",mini(Route.STOPS.size()-1,next_stop+1+next_spawn%3))
+        p.set_meta("destination",roster.rides[next_spawn])
+        p.set_meta("role",role)
         if late:
             grandmother = p
             p.name = "Бабуся"
             speak("babusia")
             notify("Бабуся наздоганяє трамвай. Зупиніться й дочекайтеся її.")
-        elif next_spawn==GRANDFATHER:
+        elif role=="grandfather":
             grandfather = p
+            grandfather_exit = next_stop+1
             p.name = "Дідусь"
-            p.set_meta("destination",GRANDFATHER_EXIT+1)
+            p.set_meta("destination",mini(Route.STOPS.size()-1,next_stop+2))
         next_spawn += 1
     else:
         p.set_meta("destination",mini(Route.STOPS.size()-1,next_stop+1+(index+order)%4))
@@ -1019,20 +1054,20 @@ func place_chatters(pair: int,s: float) -> void:
 
 func update_grandfather(dt: float) -> void:
     if not is_instance_valid(grandfather) or not onboard.has(grandfather): return
-    if not grandfather_requested and next_stop==GRANDFATHER_EXIT and velocity>.35 and distance-Route.STOPS[GRANDFATHER_EXIT-1]>18.:
+    if not grandfather_requested and next_stop==grandfather_exit and velocity>.35 and distance-Route.STOPS[grandfather_exit-1]>18.:
         grandfather_requested = true
-        grandfather.set_meta("destination",GRANDFATHER_EXIT)
+        grandfather.set_meta("destination",grandfather_exit)
         speak("didus")
         notify("Дідусь просить відчинити на ходу. Випустіть його на наступній зупинці.")
-    if grandfather_requested and next_stop==GRANDFATHER_EXIT and not doors_open:
+    if grandfather_requested and next_stop==grandfather_exit and not doors_open:
         var near_door := Vector3(.45,1.08,PASSENGER_DOORS[0]+.35)
         if life.rise(grandfather) and walk_to(grandfather,near_door,dt,1.77):
             grandfather.rotation.y = PI/2
 
 func event_hint() -> String:
-    if next_stop==GRANDMOTHER_STOP and is_instance_valid(grandmother) and queued.has(grandmother):
+    if is_instance_valid(grandmother) and queued.has(grandmother):
         return "Бабуся наздоганяє трамвай · зупиніться й відчиніть двері"
-    if next_stop==GRANDFATHER_EXIT and grandfather_requested and is_instance_valid(grandfather) and onboard.has(grandfather):
+    if next_stop==grandfather_exit and grandfather_requested and is_instance_valid(grandfather) and onboard.has(grandfather):
         return "Дідусь чекає біля дверей · випустіть на зупинці"
     return ""
 
@@ -1178,6 +1213,8 @@ func _physics_process(dt: float) -> void:
     tutorial.tick(dt)
     achievements.tick(dt)
     radio.tick(dt)
+    shift.tick(dt)
+    feel.tick(dt)
     if derailed:
         derail_time += dt
         velocity = crash.linear_velocity.length()
@@ -1187,8 +1224,7 @@ func _physics_process(dt: float) -> void:
         audio_motor.volume_db = -60.0
         ui.refresh(self)
         if crash_still_time > 1.4 and derail_time > 3.0 and not ui.failure.visible:
-            ui.show_failure()
-            Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+            shift.interrupt("derailed")
         return
     if driving and not paused:
         clock += dt
@@ -1206,6 +1242,7 @@ func _physics_process(dt: float) -> void:
         update_grandfather(dt)
         move_people(dt)
         update_sky(dt)
+        timetable.tick(dt)
         hit_wait = maxf(0.,hit_wait-dt)
         var move := Vector2.ZERO
         if upright and not encounters.interacting:
@@ -1232,4 +1269,4 @@ func is_processing_passengers() -> bool:
     if next_stop>=Route.STOPS.size(): return false
     for p in transit:
         if is_instance_valid(p): return true
-    return not outgoing.is_empty() or not queued.is_empty() or next_spawn<GROUP[next_stop+1] or extras_left>0
+    return not outgoing.is_empty() or not queued.is_empty() or next_spawn<Roster.GROUP[next_stop+1] or extras_left>0

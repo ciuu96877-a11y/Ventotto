@@ -51,6 +51,8 @@ var interaction: Label
 var subtitle: Label
 var menu: Control
 var action_button: Button
+var shop_slot: VBoxContainer # Between the main button and the row below: the shop puts its button here.
+var menu_row: HBoxContainer # «Налаштування» and «Досягнення», side by side.
 var title_card: PanelContainer
 var failure: Control
 var rain_overlay: ColorRect
@@ -307,6 +309,8 @@ func setup(game: Node) -> void:
         else: game.begin_run()
     )
     summary.add_child(action_button)
+    shop_slot = col(summary,0)
+    menu_row = row(summary,10)
 
     failure = Control.new()
     add_child(failure)
@@ -396,7 +400,8 @@ func refresh(g: Node) -> void:
     door_state.modulate = AMBER if g.doors_open else WHITE
     count.text = "%d у вагоні" % g.onboard.size()
     delivered.text = "Довезено: %d" % g.delivered
-    prompt.text = "Рейс завершено · Enter — заново" if g.finished else "Наступна зупинка  ·  "+next
+    prompt.text = "Рейс завершено · Enter — заново" if g.finished else "Наступна зупинка  ·  "+next+g.timetable.text()
+    prompt.modulate = Color.WHITE if g.finished else g.timetable.tint()
     var crossing: int = g.line.junction_near(g.distance+41.,44.)
     var red: bool = crossing>=0 and g.line.crossing_red(crossing,g.clock)
     var msg := ""

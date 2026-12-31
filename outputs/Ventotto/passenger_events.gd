@@ -99,9 +99,11 @@ func impact(blocked: bool) -> void:
         impact_player.play()
 
 func on_board(person: Node3D) -> void:
-    var index:int=person.get_meta("cast_index",-1)
-    person.set_meta("paid",index!=4)
-    if index!=4: cash+=15
+    var paid:bool=person.get_meta("role","")!="fare"
+    person.set_meta("paid",paid)
+    if not paid:return
+    game.shift.pay("ticket",15)
+    game.feel.coins()
 
 func start_event(which: String,person: Node3D) -> void:
     if phase!="idle" or not is_instance_valid(person): return
@@ -120,9 +122,9 @@ func start_event(which: String,person: Node3D) -> void:
     voice(kind)
     game.notify("Пасажир кличе водія · G після зупинки")
 
-func find_person(index: int) -> Node3D:
+func find_person(role: String) -> Node3D:
     for person in game.onboard:
-        if person.get_meta("cast_index",-1)==index and not game.outgoing.has(person): return person
+        if person.get_meta("role","")==role and not game.outgoing.has(person): return person
     return null
 
 func enter() -> void:
@@ -270,7 +272,7 @@ func eject() -> void:
 
 func finish(text: String,rep: int,money: int,ejected:=false) -> void:
     reputation=clampi(reputation+rep,0,100)
-    cash+=money
+    if money!=0:game.shift.pay("fine" if money<0 else ("ticket" if kind=="fare" else "tip"),money)
     result_message=text
     result_time=5.0
     phase="result"
@@ -289,7 +291,7 @@ func finish(text: String,rep: int,money: int,ejected:=false) -> void:
 ## The driver hit a passenger: a complaint, a fine docked from the pay, and they get off at the next stop.
 func struck(person: Node3D) -> void:
     reputation=maxi(0,reputation-HIT_RATING)
-    cash-=HIT_FINE
+    game.shift.pay("fine",-HIT_FINE)
     impact(false)
     var female:bool=person.get_meta("life_female",false)
     voice("complaint" if female else "fight")
@@ -394,15 +396,12 @@ func tick(dt: float) -> void:
     stamina=minf(100.0,stamina+dt*13.0)
     attack_cooldown=maxf(0.0,attack_cooldown-dt)
     if phase=="idle":
-        if not encountered.has("drunk") and game.next_stop>=1 and game.distance>22.0:
-            var p:=find_person(2)
-            if p!=null:start_event("drunk",p)
-        elif not encountered.has("fare") and game.next_stop>=2:
-            var p:=find_person(4)
-            if p!=null:start_event("fare",p)
-        elif not encountered.has("grandma") and game.next_stop>=4:
-            var p:=find_person(8)
-            if p!=null:start_event("grandma",p)
+        for which:String in ["drunk","fare","grandma"]:
+            if encountered.has(which) or game.next_stop<game.roster.calls.get(which,99) or game.distance<22.0:continue
+            var p:=find_person("grandmother" if which=="grandma" else which)
+            if p!=null:
+                start_event(which,p)
+                break
     elif phase in ["approach","waiting"]:
         if not is_instance_valid(actor) or not game.onboard.has(actor):phase="idle";actor=null
         else:

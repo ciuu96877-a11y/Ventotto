@@ -54,10 +54,10 @@ func setup(owner_game: Node3D) -> void:
     for item in LIST:
         if bool(career.get_value("achievements",item[0],false)): earned[item[0]] = true
     var ui: CanvasLayer = game.ui
-    # The menu card grows by one button, «Досягнення», under «Налаштування».
     ui.anchor(ui.title_card,Control.PRESET_CENTER_LEFT,45,-262,479,262)
     var open_button: Button = ui.menu_button("Досягнення")
-    ui.action_button.get_parent().add_child(open_button)
+    open_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    ui.menu_row.add_child(open_button)
     open_button.pressed.connect(open_window)
 
     window = ui.card(ui.menu,Color("#222b3af5"))

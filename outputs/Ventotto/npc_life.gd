@@ -49,6 +49,7 @@ const TALKS := [
 var game: Node3D
 var clock := 0.0
 var scan := 0.0
+var beat := 0
 var libraries := {}
 var blob: PlaneMesh
 var outfits := {}
@@ -494,6 +495,7 @@ func adopt(person: Node3D) -> void:
     for name: String in libraries[index]:
         if not player.has_animation_library(name): player.add_animation_library(name,libraries[index][name])
     player.playback_default_blend_time = .3
+    player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL # See _process().
     var head := sk.find_bone("head")
     var shoulder := sk.find_bone("upperarm_l")
     var pelvis := sk.find_bone("pelvis")
@@ -959,6 +961,38 @@ func follow(talk: Dictionary,dt: float) -> void:
             voice.play()
             seconds = stream.get_length()/voice.pitch_scale+.15
     talk.left = seconds+randf_range(.25,.6)
+
+## Moves everybody's bones once per drawn frame. Posing and skinning people is dear, above all in the
+## browser, so those farther off are posed less often and those out of sight hardly at all; the time
+## they missed is made up at their next turn.
+func _process(dt: float) -> void:
+    if game==null or not game.driving or game.paused: return
+    var camera := get_viewport().get_camera_3d()
+    if camera==null: return
+    var planes := camera.get_frustum()
+    var eye := camera.global_position
+    beat += 1
+    var turn := beat
+    for group: Array in [game.onboard,game.queued,game.departing,game.transit,game.ambient,game.chatters]:
+        for person in group:
+            if not is_instance_valid(person) or not person.has_meta("player"): continue
+            var player: AnimationPlayer = person.get_meta("player")
+            if not player.active: continue
+            turn += 1
+            var owed: float = float(person.get_meta("life_owed",0.0))+dt
+            if turn%pace(person.global_position+Vector3.UP,eye,planes)==0:
+                player.advance(owed)
+                owed = 0.0
+            person.set_meta("life_owed",owed)
+
+## How many frames to let pass between two poses of somebody at `at`.
+func pace(at: Vector3,eye: Vector3,planes: Array[Plane]) -> int:
+    for plane in planes:
+        if plane.distance_to(at)>1.2: return 18
+    var distance := at.distance_to(eye)
+    if distance<12.0: return 1
+    if distance<28.0: return 2
+    return 3 if distance<50.0 else 5
 
 func tick(dt: float) -> void:
     clock += dt

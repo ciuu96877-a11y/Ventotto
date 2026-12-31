@@ -392,8 +392,10 @@ func refresh(g: Node) -> void:
     goal.text = "%s  ·  %d м" % [next,roundi(absf(meters))]
     var power: ProgressBar = instruments.find_child("Power",true,false)
     power.value = g.throttle if g.master else 0
-    train_icon.tint = GREEN if g.master else Color("#a6afbf")
-    train_icon.queue_redraw()
+    var lit := GREEN if g.master else Color("#a6afbf")
+    if train_icon.tint!=lit:
+        train_icon.tint = lit
+        train_icon.queue_redraw()
     train_state.modulate = GREEN if g.master else FAINT
     door_state.text = "●  Двері відчинено" if g.doors_open else "●  Двері зачинено"
     if OS.has_feature("web"): door_state.text = door_state.text.replace("●","*")

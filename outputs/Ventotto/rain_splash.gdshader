@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, world_vertex_coords;
-uniform float weather_time = 0.0;
+global uniform float weather_time;
 uniform float intensity = 0.0;
 uniform vec3 origin;
 uniform mat4 tram_inverse;

@@ -6,7 +6,7 @@ uniform vec4 tint : source_color = vec4(.32,.33,.33,1.0);
 uniform float wetness = 0.0; // Damp surface, 0..1.
 uniform float puddles = 0.0; // Standing water level, 0..1.
 uniform float rain = 0.0; // Falling now: drives the ripples.
-uniform float weather_time = 0.0;
+global uniform float weather_time;
 varying vec3 world_position;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);}

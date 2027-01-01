@@ -21,7 +21,8 @@ vec3 headlight_on(vec3 world, vec3 normal, vec3 to_eye, vec3 colour, float rough
     float facing = clamp(dot(n,middle),0.0,1.0);
     float grains = a/(1.0-facing*facing*(1.0-a*a));
     float fresnel = .04+.96*pow(1.0-clamp(dot(to,middle),0.0,1.0),5.0);
-    float glare = grains*grains*fresnel*.5/mix(2.0*lit*max(dot(n,v),.0001),lit+max(dot(n,v),0.0),a);
+    float seen = max(dot(n,v),.0001);
+    float glare = grains*grains*fresnel*.5/mix(2.0*lit*seen,lit+seen,a);
     vec3 light = vec3(1.0,.723,.352)*1.22*headlight*headlight_painted*reach*reach*(1.0-edge)/far*lit*(colour+glare);
     // Godot lays a lamp with shadows over the finished picture, and so it looks brighter on dark things. `under` is a guess at that picture.
     vec3 under = colour*.4+.015;

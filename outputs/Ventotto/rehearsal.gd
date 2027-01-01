@@ -33,5 +33,5 @@ func _process(_dt: float) -> void:
     eye.queue_free()
     before.make_current()
     game.shine_ahead()
-    game.weather.set_weather(game.rain,game.puddles)
     game.weather.update_weather(0.0,before,false,true)
+    game.weather.set_weather(game.rain,game.puddles)

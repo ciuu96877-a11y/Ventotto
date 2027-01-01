@@ -179,15 +179,25 @@ void fragment() {
     METALLIC = metal;
     SPECULAR = mix(.35,.5,damp);
     NORMAL_MAP = normal*.5+.5;
-    if (mirrored && facing.y>.5 && ground && damp>.01) {
-        // Where the reflected ray goes when the surface is tilted a little, in the picture that hangs upside down.
+    if (facing.y>.5 && ground && damp>.01) {
         vec3 up = normalize(NORMAL);
         vec3 tilt = TANGENT*normal.x+BINORMAL*normal.y;
-        vec3 turn = 2.0*(dot(up,VIEW)*tilt-dot(tilt,VIEW)*up);
-        vec2 spot = vec2(SCREEN_UV.x,1.0-SCREEN_UV.y)+turn.xy*vec2(PROJECTION_MATRIX[0][0],PROJECTION_MATRIX[1][1])*.5/max(VIEW.z,.3);
-        spot = clamp(spot,vec2(.002),vec2(.998));
-        vec3 seen = mix(texture(mirror_soft,spot).rgb,texture(mirror,spot).rgb,water);
-        RADIANCE = vec4(pow(seen,vec3(2.2))/spare*1.6,1.0); // A little more than real: a wet street should sparkle.
+        if (mirrored) {
+            // Where the reflected ray goes when the surface is tilted a little, in the picture that hangs upside down.
+            vec3 turn = 2.0*(dot(up,VIEW)*tilt-dot(tilt,VIEW)*up);
+            vec2 spot = vec2(SCREEN_UV.x,1.0-SCREEN_UV.y)+turn.xy*vec2(PROJECTION_MATRIX[0][0],PROJECTION_MATRIX[1][1])*.5/max(VIEW.z,.3);
+            spot = clamp(spot,vec2(.002),vec2(.998));
+            vec3 seen = mix(texture(mirror_soft,spot).rgb,texture(mirror,spot).rgb,water);
+            RADIANCE = vec4(pow(seen,vec3(2.2))/spare*1.6,1.0); // A little more than real: a wet street should sparkle.
+        } else {
+            // At the lowest quality there is no mirror: a strip of sky between two dark rows of houses will do.
+            vec3 ray = reflect(-VIEW,normalize(up*normal.z+tilt));
+            ray = vec3(dot(ray,TANGENT),abs(dot(ray,up)),dot(ray,BINORMAL));
+            float height = (8.7-sign(ray.x)*street.x)/max(abs(ray.x),.001)*ray.y; // Where it meets the houses.
+            vec3 houses = mix(vec3(.42,.35,.28),vec3(.11,.09,.07),dusk);
+            vec3 sky = mix(air(ray,dusk)*2.1,vec3(.50,.535,.56),dusk);
+            RADIANCE = vec4(mix(houses,sky,smoothstep(3.0,17.0,height)),1.0);
+        }
     }
     if (dusk>.01) {
         vec3 right = abs(facing.x)>.5 ? vec3(0.0,0.0,1.0) : vec3(1.0,0.0,0.0);

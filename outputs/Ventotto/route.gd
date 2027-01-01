@@ -83,7 +83,8 @@ func apply_weather(wet: float) -> void:
     weather_environment.fog_light_color = Color("#aebcc6").lerp(Color("#a4adb3"),dark)
     if daylight!=null:
         daylight.light_energy = lerpf(1.8,0.0,dark)
-        daylight.visible = daylight.light_energy>.01 # Gone behind the clouds, it costs nothing: no shadows, and every thing is drawn once.
+        # Behind the clouds it casts no shadows. It is never hidden: for a street without a sun every shader is built anew.
+        daylight.shadow_caster_mask = 0xFFFFF if daylight.light_energy>.01 else 0
 
 func position_at(x: float, y: float, s: float) -> Vector3:
     var u := clampf((s-START)/STEP,0,coords.size()-1.001)
@@ -151,7 +152,7 @@ func flush() -> void:
         var node := MultiMeshInstance3D.new()
         node.multimesh = batch
         node.position = middle
-        if name=="ground": node.layers = Mirror.UNSEEN
+        if name=="ground": node.layers = Mirror.GROUND
         if name=="halo":
             node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             node.extra_cull_margin = 4.0

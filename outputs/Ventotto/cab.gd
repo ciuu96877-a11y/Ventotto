@@ -1,6 +1,7 @@
 extends Node3D
 
 const VISUAL = preload("res://assets/driver_cab.glb")
+const Mirror = preload("res://mirror.gd")
 const CONTROLS = {
     "traction":Vector3(.666,2.059,6.065),
     "brake":Vector3(-.668,1.944,6.022),
@@ -38,6 +39,7 @@ func setup() -> void:
     bounce.light_energy = .35
     bounce.light_color = Color("#ffe2b8")
     bounce.omni_range = 2.4
+    bounce.light_cull_mask = Mirror.TRAM|Mirror.INSIDE
     add_child(bounce)
     bounce.position = Vector3(.10,2.76,5.55)
     saloon_lamps.append(bounce)
@@ -149,6 +151,7 @@ func finish_interior(tram: Node3D) -> void:
         light.light_color=Color("#ffdfac")
         light.light_energy=.29
         light.omni_range=2.8
+        light.light_cull_mask=Mirror.TRAM|Mirror.INSIDE
         add_child(light)
         saloon_lamps.append(light)
 

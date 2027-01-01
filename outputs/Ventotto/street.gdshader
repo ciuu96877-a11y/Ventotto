@@ -194,4 +194,5 @@ void fragment() {
         vec3 down = abs(facing.y)>.5 ? vec3(0.0,0.0,1.0) : vec3(0.0,-1.0,0.0);
         EMISSION = body*lamp_light(street,right*normal.x+down*normal.y+facing*normal.z)*mix(open,1.0,.3);
     }
+    EMISSION += headlight_on(world,mat3(INV_VIEW_MATRIX)*normalize(TANGENT*normal.x+BINORMAL*normal.y+NORMAL*normal.z),mat3(INV_VIEW_MATRIX)*VIEW,body,rough);
 }

@@ -3,8 +3,13 @@ extends Node
 ## lying there would show it, and street.gdshader lays its picture on the puddles and, smeared, on the wet asphalt.
 ## It works only while the ground is wet, and not at all at the lowest quality.
 const LEVEL := .033 # Height of the road: the whole route is flat.
-const UNSEEN := 2 # Layer of what the mirror always leaves out: the ground, falling drops, small things, people far away.
-const TRAM := 4 # Layer of the tram's body: it is left out while one looks out of it.
+# Layers: what a thing is decides which lamps light it and whether a puddle shows it. The fewer lamps reach a thing,
+# the fewer versions of its shader are built.
+const CITY := 1 # In the headlight, and in every puddle.
+const GROUND := 2 # In the headlight only. People far away are treated the same.
+const TRAM := 4 # The tram's body, under its own lamps: left out of the puddles while one looks out of it.
+const INSIDE := 8 # Everything else in the tram, and whoever may walk in there: under its lamps.
+const AIR := 16 # Drops, soft shade and words over heads: no lamp lights them, no puddle shows them.
 const BODY := ["Giallo ocra","Avorio","Tetto in tela","Rovere","Acciaio brunito","Fanale rosso","Interior Varnished oak interior","Interior Warm opal light","Interior Warm painted ceiling"]
 const SHARE := [0.0,.36,.5] # Size of the picture at each quality level, as a share of the window,
 const SHARE_WEB := [0.0,.3,.4] # and in the browser.
@@ -42,6 +47,7 @@ func setup(owner_game: Node3D) -> void:
     air.tonemap_exposure = SPARE
     air.fog_enabled = true
     air.fog_sky_affect = 0.0
+    air.glow_intensity = 0.0
     eye.environment = air
     eye.current = true
     eye.near = .1
@@ -51,7 +57,7 @@ func setup(owner_game: Node3D) -> void:
     ground.set_shader_parameter("spare",SPARE)
     # Of everything in the tram a puddle shows only the body and what shines through the windows.
     for node: VisualInstance3D in game.vehicle.find_children("*","VisualInstance3D",true,false):
-        if node.layers==1 and not node is Light3D: node.layers = TRAM if str(node.name) in BODY else UNSEEN
+        if node.layers==CITY and not node is Light3D: node.layers = TRAM if str(node.name) in BODY else INSIDE
 
 func apply(quality: int) -> void:
     share = (SHARE_WEB if OS.has_feature("web") else SHARE)[quality]
@@ -70,6 +76,7 @@ func _process(_dt: float) -> void:
         sharp.size = size
         soft.size = size/2
     var day: Environment = game.line.weather_environment
+    air.glow_enabled = day.glow_enabled # Nothing glows here, but with this setting alike one shader serves both pictures.
     air.fog_density = day.fog_density
     air.fog_light_color = day.fog_light_color
     air.fog_aerial_perspective = day.fog_aerial_perspective
@@ -82,4 +89,4 @@ func _process(_dt: float) -> void:
     eye.fov = seen.fov
     eye.keep_aspect = seen.keep_aspect
     eye.far = minf(seen.far,220.0)
-    eye.cull_mask = 0xFFFFF & ~(UNSEEN|(0 if game.third_person or seen!=game.view else TRAM))
+    eye.cull_mask = CITY|(TRAM if game.third_person or seen!=game.view else 0)

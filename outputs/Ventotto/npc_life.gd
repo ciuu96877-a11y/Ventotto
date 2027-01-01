@@ -506,6 +506,7 @@ func adopt(person: Node3D) -> void:
     person.set_meta("life_next",clock+randf_range(1.5,9.0))
     still(person)
     person.set_meta("life_body",sk.get_node("Body"))
+    for part: VisualInstance3D in person.find_children("*","VisualInstance3D",true,false): part.layers = Mirror.CITY|Mirror.INSIDE
     # A soft patch of shade under the feet keeps people grounded on overcast days and indoors.
     if blob==null:
         var fade := Gradient.new()
@@ -529,7 +530,7 @@ func adopt(person: Node3D) -> void:
     var patch := MeshInstance3D.new()
     patch.mesh = blob
     patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    patch.layers = Mirror.UNSEEN
+    patch.layers = Mirror.AIR
     patch.position = Vector3(0,.014,.02)
     person.add_child(patch)
 
@@ -539,7 +540,7 @@ func shade(person: Node3D,on: bool) -> void:
     if not person.has_meta("life_body"): return
     var body: MeshInstance3D = person.get_meta("life_body")
     body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    body.layers = 1 if on else Mirror.UNSEEN
+    body.layers = (Mirror.CITY if on else Mirror.GROUND)|Mirror.INSIDE
 
 ## Recolours the clothes so repeated models on a busy street do not look like twins.
 func restyle(person: Node3D,variant: int) -> void:
@@ -845,6 +846,7 @@ func new_bubble(inside: bool) -> Label3D:
     bubble.width = 430
     bubble.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
     bubble.visibility_range_end = 17.0
+    bubble.layers = Mirror.AIR
     # Inside the tram the ceiling and lamps sit right above the heads; keep those lines readable.
     bubble.no_depth_test = inside
     # Character materials are alpha-blended; draw the text after them.

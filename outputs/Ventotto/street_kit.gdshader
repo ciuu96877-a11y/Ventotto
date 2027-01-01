@@ -139,5 +139,5 @@ void fragment(){
         ROUGHNESS=mix(ROUGHNESS,ROUGHNESS*.55,wetness);
         if (dusk>.01) shine+=ALBEDO*lamp_light(street,normalize(leaning));
     }
-    EMISSION=shine;
+    EMISSION=shine+headlight_on((INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz,mat3(INV_VIEW_MATRIX)*NORMAL,mat3(INV_VIEW_MATRIX)*VIEW,ALBEDO,1.0);
 }

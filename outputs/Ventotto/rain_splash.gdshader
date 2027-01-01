@@ -2,7 +2,6 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, world_vertex_coords;
 // Drops that burst on the ground and on the tram's roof, and the spray that turning wheels throw up from a wet rail.
 #include "res://street_light.gdshaderinc"
-global uniform float headlight;
 uniform float rolling = 0.0; // How fast the tram goes, metres a second.
 varying flat vec4 tone;
 varying flat float age;

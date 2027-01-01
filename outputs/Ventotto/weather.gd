@@ -43,7 +43,7 @@ func instances(count: int, shader: Shader, size: Vector2) -> MultiMeshInstance3D
     multi.custom_aabb = AABB(Vector3(-45,0,-45),Vector3(90,22,90))
     var node := MultiMeshInstance3D.new()
     node.multimesh = multi
-    node.layers = Mirror.UNSEEN
+    node.layers = Mirror.AIR
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(node)
     return node
@@ -93,7 +93,7 @@ func setup(tram: Node3D, model: Node3D, cabin: Node3D, line: Node3D) -> void:
         node.name = "Glass"
         node.multimesh = multi
         node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        node.layers = Mirror.UNSEEN
+        node.layers = Mirror.INSIDE
         frame.add_child(node)
     set_weather(0.0,0.0)
 

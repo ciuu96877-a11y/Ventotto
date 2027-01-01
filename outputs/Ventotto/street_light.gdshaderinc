@@ -3,12 +3,12 @@
 // What the surfaces of the city share: the weather, the colours of the sky, the street lamps, the shade under
 // the tram and a cheap reflection of the street. Places are given as the street sees them: metres across from
 // the middle of the track, up, and along it (modulo STREET, so that a half float can hold it).
+#include "res://headlight.gdshaderinc"
 global uniform float weather_time;
 global uniform float rain_falling; // Rain right now, 0..1.
 global uniform float wetness; // Damp on everything under the sky, 0..1.
 global uniform float puddle_level; // Water lying on the ground, 0..1.
 global uniform float dusk; // 0 a clear day, 1 so dark that lamps and windows are lit.
-global uniform mat4 tram_inverse; // From the world into the tram.
 
 const float STREET = 204.0; // Lamps repeat every 34 m, setts every 2 m, slabs every 3 m.
 const vec3 SUN = vec3(.337,.669,-.662); // Towards the sun, as route.gd hangs it.

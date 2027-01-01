@@ -20,6 +20,7 @@ const Feel = preload("res://feel.gd")
 const Shop = preload("res://shop.gd")
 const Mirror = preload("res://mirror.gd")
 const Paintwork = preload("res://paintwork.gd")
+const Rehearsal = preload("res://rehearsal.gd")
 const Cab = preload("res://cab.gd")
 const Display = preload("res://display.gd")
 const CAST = ["luca","giulia","samir","elena","amina","marco","mei","matteo","babusia","anna","ravi","didus","sofia","enzo","fatima","yuki","nadia","pietro","ada","noah","clara","ren"]
@@ -259,7 +260,8 @@ func _ready() -> void:
     beam.spot_angle = 33
     beam.light_color = Color("#ffdda0")
     beam.light_energy = 1.22
-    beam.hide()
+    beam.light_cull_mask = Mirror.CITY|Mirror.GROUND
+    shine_ahead()
     if OS.has_feature("web"): print("WEB_INIT: ui")
     ui = Display.new()
     add_child(ui)
@@ -304,9 +306,19 @@ func _ready() -> void:
     update_view()
     if OS.has_feature("web"): print("WEB_INIT: ready")
     transit.resize(EXIT_DOORS.size())
+    var rehearsal := Rehearsal.new()
+    add_child(rehearsal)
+    rehearsal.setup(self)
     if restart_now:
         restart_now = false
         begin_run.call_deferred()
+
+## The headlight: a real lamp, but in the browser the surfaces paint its light themselves, see headlight.gdshaderinc.
+func shine_ahead() -> void:
+    var painted := OS.has_feature("web")
+    beam.visible = headlights and not painted
+    RenderingServer.global_shader_parameter_set("headlight",float(headlights))
+    RenderingServer.global_shader_parameter_set("headlight_painted",float(painted))
 
 func loop_sound(name: String) -> AudioStreamPlayer:
     var stream: AudioStreamWAV = sounds[name].duplicate()
@@ -755,8 +767,7 @@ func operate(which: String, delta: int) -> void:
         "wiper": wiper = not wiper
         "headlights":
             headlights = not headlights
-            beam.visible = headlights
-            RenderingServer.global_shader_parameter_set("headlight",float(headlights))
+            shine_ahead()
             sound("notch")
         "radio": radio.next()
         "bell":

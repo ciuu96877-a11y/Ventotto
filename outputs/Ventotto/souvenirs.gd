@@ -1,6 +1,7 @@
 extends Node3D
 ## Things from the shop that stand on the instrument case: a flag, a vase of flowers and a bronze lion cub.
 ## Each is merged into one or two meshes, because in the browser every mesh is one more draw call.
+const Mirror := preload("res://mirror.gd")
 
 # Where each thing stands in tram space and which way it is turned. Between x -0.1 and 0.25 lie the rails ahead,
 # so the taller ones keep to the pillars of the windshield.
@@ -88,6 +89,7 @@ func solid(parent: Node3D,parts: Array,material: StandardMaterial3D) -> MeshInst
     var node := MeshInstance3D.new()
     node.mesh = mesh
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    node.layers = Mirror.INSIDE
     parent.add_child(node)
     return node
 

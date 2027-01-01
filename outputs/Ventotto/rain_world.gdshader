@@ -3,7 +3,6 @@ render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, world_v
 // Falling drops. Near ones are single streaks, as long as a film frame lets them run past a moving eye; far ones
 // come in sheets of many. They shine with the sky, and where a lamp, the headlight or a lit window is close, with that.
 #include "res://street_light.gdshaderinc"
-global uniform float headlight; // 1 while the tram's headlight burns.
 uniform vec3 drift = vec3(0.0); // How the camera itself moves, metres a second.
 uniform vec3 lamps[6]; // The street lamps nearest to the tram.
 varying flat vec4 tone;

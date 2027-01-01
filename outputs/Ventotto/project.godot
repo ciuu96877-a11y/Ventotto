@@ -38,6 +38,10 @@ headlight={
 "type": "float",
 "value": 0.0
 }
+headlight_painted={
+"type": "float",
+"value": 0.0
+}
 tram_along={
 "type": "float",
 "value": 0.0

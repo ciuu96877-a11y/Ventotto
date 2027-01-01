@@ -18,6 +18,34 @@ glass_water={
 "type": "float",
 "value": 0.0
 }
+rain_falling={
+"type": "float",
+"value": 0.0
+}
+wetness={
+"type": "float",
+"value": 0.0
+}
+puddle_level={
+"type": "float",
+"value": 0.0
+}
+dusk={
+"type": "float",
+"value": 0.0
+}
+headlight={
+"type": "float",
+"value": 0.0
+}
+tram_along={
+"type": "float",
+"value": 0.0
+}
+tram_inverse={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

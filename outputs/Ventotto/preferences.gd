@@ -112,17 +112,22 @@ func apply() -> void:
     if game.life!=null:game.life.voice_db=linear_to_db(maxf(.0001,voice_volume/100.0))-5.0
     if game.radio!=null:game.radio.gain=linear_to_db(maxf(.0001,radio_volume/70.0))
     game.weather.rain.multimesh.visible_instance_count=[3000,6500,10000][quality]
-    game.weather.splashes.multimesh.visible_instance_count=[90,200,360][quality]
+    game.weather.splashes.multimesh.visible_instance_count=[250,600,900][quality]
     game.view.far=[180.0,250.0,310.0][quality]
     game.third_view.far=game.view.far
-    # Shadows stay on at every quality level on desktop; quality sets how far they reach.
+    # Shadows stay on at every quality level on desktop; quality sets how far they reach. The browser gets one simple shadow map.
+    var web:=OS.has_feature("web")
     var sun:DirectionalLight3D=game.line.daylight
     if sun!=null:
-        sun.shadow_enabled=not OS.has_feature("web")
-        sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality==0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-        sun.directional_shadow_max_distance=[55.0,95.0,140.0][quality]
+        sun.shadow_enabled=quality>0 or not web
+        sun.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL if web else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if quality==0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+        sun.directional_shadow_max_distance=[50.0,70.0,90.0][quality] if web else [55.0,95.0,140.0][quality]
         sun.directional_shadow_blend_splits=quality>0
-    game.beam.shadow_enabled=quality>0 and not OS.has_feature("web")
+    game.beam.shadow_enabled=quality>0 and not web
+    var air:Environment=game.line.weather_environment
+    air.ssao_enabled=quality>0 and not web # Together with MSAA it makes the browser wait for the graphics card: 8 ms a frame.
+    air.glow_enabled=quality>0
+    game.mirror.apply(quality)
 
 func save() -> void:
     var file:=ConfigFile.new()

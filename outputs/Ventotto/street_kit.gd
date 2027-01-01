@@ -7,6 +7,12 @@ extends RefCounted
 const FILES := ["res://assets/street_kit.glb","res://assets/lviv_landmarks.glb"]
 const SLATS := "Persiane · ombra" # The slats of the shutters: 36 bevelled boxes a window, most of the street's vertices.
 const SHUTTER := "Persiane · verde salvia"
+const GLASS := "Vetro · riflesso freddo" # Materials that street_kit.gdshader treats in its own way.
+const LAMP := "Luce ambrata"
+const LETTERING := "Lettere avorio"
+const SANDSTONE := "Пісковик ратуші"
+const STONE := "Pietra lombarda"
+const TILES := "Глиняна черепиця"
 const BOX := 192 # A bevelled box from Blender has this many vertices, stored box after box,
 const BOX_INDICES := 276 # and this many indices.
 const PLAIN := .04 # Error in metres of the version with plain, untextured boxes,
@@ -39,6 +45,8 @@ func _init() -> void:
     material.set_shader_parameter("tint",tint)
     material.set_shader_parameter("glow",glow)
     material.set_shader_parameter("look",look)
+    for known: Array in [["glass",GLASS],["lamp",LAMP],["lettering",LETTERING],["sandstone",SANDSTONE],["stone",STONE],["tiles",TILES],["shutter",SHUTTER],["slats",SLATS]]: material.set_shader_parameter(known[0],rows.get(known[1],-1))
+    material.set_shader_parameter("grain",load("res://assets/surfaces/noise.png"))
     for map: String in ["albedo_texture","normal_texture","roughness_texture"]:
         var layers: Array[Image] = []
         for m in textured: layers.append(shrink(m.get(map)))

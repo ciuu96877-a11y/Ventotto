@@ -50,7 +50,6 @@ var chosen := {"livery":"yellow","bell":"plain"} # One of each is always in use.
 var placed := {} # Keys are the ids of the things standing in the cab.
 var pointed := "" # The row under the mouse shows itself on the tram...
 var tried := "" # ...and one that was clicked goes on doing so after the mouse has left it.
-var paints := {"Giallo ocra":[],"Avorio":[]} # Body and upper materials of tram.glb.
 var things: Node3D
 var eye: Camera3D
 var before: Camera3D # Whose view it was when the shop opened.
@@ -108,12 +107,6 @@ func owns(id: String) -> bool:
 
 ## Puts whatever has been bought and chosen to work.
 func apply() -> void:
-    for mesh: MeshInstance3D in game.model.find_children("*","MeshInstance3D",true,false):
-        if mesh.mesh==null: continue
-        for surface in mesh.mesh.get_surface_count():
-            var material := mesh.get_active_material(surface)
-            for paint: String in paints:
-                if material is StandardMaterial3D and material.resource_name.begins_with(paint) and not paints[paint].has(material): paints[paint].append(material)
     dress()
 
 ## Name of the current bell in game.sounds.
@@ -124,9 +117,7 @@ func bell() -> String:
 func dress() -> void:
     var seen := pointed if pointed!="" else tried
     var livery: String = seen if seen!="" and GOODS[seen][GROUP]=="livery" else chosen.livery
-    # The materials outlive the scene when a new shift reloads it, so both colours are always set.
-    for material: StandardMaterial3D in paints["Giallo ocra"]: material.albedo_color = GOODS[livery][BODY]
-    for material: StandardMaterial3D in paints["Avorio"]: material.albedo_color = GOODS[livery][UPPER]
+    game.paintwork.repaint(GOODS[livery][BODY],GOODS[livery][UPPER])
     var standing := placed.duplicate()
     if seen!="" and not owned.has(seen): standing[seen] = true
     things.arrange(standing)

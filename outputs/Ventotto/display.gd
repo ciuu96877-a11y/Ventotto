@@ -54,8 +54,6 @@ var action_button: Button
 var shop_slot: VBoxContainer # Between the main button and the row below: the shop puts its button here.
 var menu_row: HBoxContainer # «Налаштування» and «Досягнення», side by side.
 var title_card: PanelContainer
-var rain_overlay: ColorRect
-var rain_material: ShaderMaterial
 var run_started := false
 var mode_info: Label
 var controls_panel: PanelContainer
@@ -129,18 +127,6 @@ func setup(game: Node) -> void:
     else:
         bold.font_names = PackedStringArray(["Segoe UI","Arial"])
         bold.font_weight = 750
-    var weather_layer := Control.new()
-    add_child(weather_layer)
-    weather_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    weather_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    rain_overlay = ColorRect.new()
-    weather_layer.add_child(rain_overlay)
-    rain_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    rain_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    rain_material = ShaderMaterial.new()
-    rain_material.shader = preload("res://rain.gdshader")
-    rain_overlay.material = rain_material
-    rain_overlay.hide()
 
     hud = Control.new()
     add_child(hud)
@@ -326,9 +312,6 @@ func menu_button(title: String) -> Button:
 
 func choosing_mode() -> bool:
     return false
-
-func set_rain(active: bool) -> void:
-    rain_overlay.hide() # Rain now lives in the 3D world and on the window meshes.
 
 func show_menu(open: bool) -> void:
     menu.visible = open

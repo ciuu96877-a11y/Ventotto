@@ -3,6 +3,7 @@ extends Node
 ## at spawn, random idles, and short Ukrainian small talk between neighbours.
 ## It only plays animations, text and sound; it never changes gameplay state.
 
+const Mirror = preload("res://mirror.gd")
 const Hands = preload("res://hands.gd")
 const LIB := "life"
 const REF_SHOULDER := 1.388 # Hand offsets below are authored for this shoulder height.
@@ -528,15 +529,17 @@ func adopt(person: Node3D) -> void:
     var patch := MeshInstance3D.new()
     patch.mesh = blob
     patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    patch.layers = Mirror.UNSEEN
     patch.position = Vector3(0,.014,.02)
     person.add_child(patch)
 
-## Far-off pedestrians keep only the soft patch under their feet; full shadows are for those nearby.
+## Far-off pedestrians keep only the soft patch under their feet; full shadows and reflections are for those nearby.
 func shade(person: Node3D,on: bool) -> void:
     person.set_meta("life_shaded",on)
     if not person.has_meta("life_body"): return
     var body: MeshInstance3D = person.get_meta("life_body")
     body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    body.layers = 1 if on else Mirror.UNSEEN
 
 ## Recolours the clothes so repeated models on a busy street do not look like twins.
 func restyle(person: Node3D,variant: int) -> void:

@@ -20,6 +20,7 @@ var wiper_phase := 0.0
 var cabin: Node3D
 var gate: Node3D # The half-door in the partition between the cab and the saloon.
 var gate_open := 0.0
+var saloon_lamps: Array[OmniLight3D] = []
 
 func setup() -> void:
     cabin = VISUAL.instantiate()
@@ -39,6 +40,7 @@ func setup() -> void:
     bounce.omni_range = 2.4
     add_child(bounce)
     bounce.position = Vector3(.10,2.76,5.55)
+    saloon_lamps.append(bounce)
 
 ## The model has one solid panel and a rail right across the aisle. Split both at GATE_POST: the part
 ## towards the front door swings into the cab on the post by the bench.
@@ -148,6 +150,16 @@ func finish_interior(tram: Node3D) -> void:
         light.light_energy=.29
         light.omni_range=2.8
         add_child(light)
+        saloon_lamps.append(light)
+
+## Levers, needles and other small things of the cab are not drawn for an eye that is further away than the saloon is long.
+func thin_out() -> void:
+    for node: GeometryInstance3D in find_children("*","GeometryInstance3D",true,false):
+        if node.get_aabb().size.length()<.45: node.visibility_range_end = 9.0
+
+## The lamps of the tram burn all day, but only under a dark sky do they show.
+func light_up(dusk: float) -> void:
+    for lamp in saloon_lamps: lamp.light_energy = lerpf(.30,1.25,dusk)
 
 func read_controls(view: Camera3D) -> String:
     var center := view.get_viewport().get_visible_rect().size*.5

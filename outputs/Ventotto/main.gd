@@ -18,6 +18,8 @@ const Shift = preload("res://shift.gd")
 const Timetable = preload("res://timetable.gd")
 const Feel = preload("res://feel.gd")
 const Shop = preload("res://shop.gd")
+const Mirror = preload("res://mirror.gd")
+const Paintwork = preload("res://paintwork.gd")
 const Cab = preload("res://cab.gd")
 const Display = preload("res://display.gd")
 const CAST = ["luca","giulia","samir","elena","amina","marco","mei","matteo","babusia","anna","ravi","didus","sofia","enzo","fatima","yuki","nadia","pietro","ada","noah","clara","ren"]
@@ -117,6 +119,8 @@ var shift: Node
 var timetable: Node
 var feel: Node
 var shop: Node
+var mirror: Node
+var paintwork: Node
 var crash_still_time := 0.0
 var rain_loop: AudioStreamPlayer
 var clock := 0.
@@ -232,6 +236,9 @@ func _ready() -> void:
     third_view.fov = 66.0
     third_view.near = 0.1
     third_view.far = 310.0
+    paintwork = Paintwork.new()
+    add_child(paintwork)
+    paintwork.setup(self)
     weather = Weather.new()
     add_child(weather)
     weather.setup(vehicle, model, cab, line)
@@ -284,10 +291,15 @@ func _ready() -> void:
     shop = Shop.new()
     add_child(shop)
     shop.setup(self)
+    mirror = Mirror.new()
+    add_child(mirror)
+    mirror.setup(self)
+    cab.thin_out()
     if OS.has_feature("web"): print("WEB_INIT: audio")
     setup_audio()
     preferences.apply()
     shop.apply()
+    line.apply_weather(0.)
     move_vehicle()
     update_view()
     if OS.has_feature("web"): print("WEB_INIT: ready")
@@ -385,6 +397,7 @@ func update_sky(dt: float) -> void:
     if absf(rain-sky_applied)>.02 or (rain==rain_target and sky_applied!=rain):
         sky_applied = rain
         line.apply_weather(rain)
+        cab.light_up(Route.dusk(rain))
     if rain>.02 and not rain_loop.playing:
         rain_loop.volume_db = -45.
         rain_loop.play()
@@ -491,7 +504,8 @@ func update_camera(dt: float) -> void:
         view.position = SEAT_EYE.lerp(on_foot,rise)+Vector3(0,0,sin(rise*PI)*.07)+inertia+feel.offset
     driver.animate_controls(cab, 0.0 if paused else dt)
     if encounters!=null: encounters.update_view()
-    weather.update_weather(dt, third_view if third_person else view, wiper, paused)
+    weather.along = distance
+    weather.update_weather(dt, third_view if third_person else view, wiper, paused, velocity)
     if rain_loop!=null and rain_loop.playing:
         rain_loop.volume_db=lerpf(rain_loop.volume_db,lerpf(-45.0,-13.0 if third_person else -22.0,rain),minf(dt*3.0,1.0))
 
@@ -742,6 +756,7 @@ func operate(which: String, delta: int) -> void:
         "headlights":
             headlights = not headlights
             beam.visible = headlights
+            RenderingServer.global_shader_parameter_set("headlight",float(headlights))
             sound("notch")
         "radio": radio.next()
         "bell":

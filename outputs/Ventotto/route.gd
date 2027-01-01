@@ -1,7 +1,9 @@
 extends Node3D
 
+const Mirror := preload("res://mirror.gd")
 const STEP := 2.0
 const StreetKit = preload("res://street_kit.gd")
+const StreetTree = preload("res://street_tree.gd")
 const SECTION := 85.0 # Whatever stands within this length of the route is drawn together.
 const LENGTH := 12200.0
 const START := -100.0
@@ -30,13 +32,14 @@ const RAILBED := Color("#6a6761")
 
 @export_storage var collision_boxes: Array[Transform3D] = []
 @export_storage var coords := PackedVector3Array()
-var batches := {} # "mesh|section" -> [transforms, colours], waiting for flush().
+var batches := {} # "mesh|section" -> [transforms, colours, custom data], waiting for flush().
 var rng := RandomNumberGenerator.new()
+var shutters := 0 # Their colour on the house that is being built: one of SHUTTERS in street_kit.gdshader.
 @export_storage var weather_environment: Environment
 @export_storage var daylight: DirectionalLight3D
 @export_storage var crossing_cars: Array[Node3D] = []
 @export_storage var crossing_lenses: Array[StandardMaterial3D] = []
-@export_storage var wet_materials: Array[StandardMaterial3D] = []
+@export_storage var ground: ShaderMaterial # Of the boxes that make the ground. Only this one holds the mirror's pictures: a mirror may not look into itself.
 
 func heading(s: float) -> float:
     var angle := 0.0
@@ -66,25 +69,29 @@ func turn_at(s: float,lookahead := 0.) -> int:
             return i
     return -1
 
-## 0 is a clear day with crisp shadows, 1 a downpour under a low grey sky.
+## How dark it is, 0..1, when the rain is this strong: lamps, windows and the saloon light up with it.
+static func dusk(wet: float) -> float:
+    return smoothstep(.10,.80,wet)
+
+## 0 is a clear day with crisp shadows, 1 a downpour under a low dark sky.
 func apply_weather(wet: float) -> void:
-    weather_environment.fog_density = lerpf(.004,.019,wet)
-    weather_environment.fog_light_color = Color("#c3cbcd").lerp(Color("#7c8a99"),wet)
-    weather_environment.ambient_light_energy = lerpf(.56,.48,wet)
-    weather_environment.ambient_light_color = Color("#d0dde4").lerp(Color("#98adc1"),wet)
+    var dark := dusk(wet)
+    (weather_environment.sky.sky_material as ShaderMaterial).set_shader_parameter("wet",dark)
+    RenderingServer.global_shader_parameter_set("dusk",dark)
+    weather_environment.fog_density = lerpf(.0026,.0065,wet)
+    weather_environment.tonemap_exposure = lerpf(1.15,1.2,dark)
+    weather_environment.fog_light_color = Color("#aebcc6").lerp(Color("#a4adb3"),dark)
     if daylight!=null:
-        daylight.light_energy = lerpf(.95,.30,wet)
-        daylight.shadow_opacity = lerpf(1.0,.55,wet) # Overcast light throws soft, pale shadows.
-    var sky_material := weather_environment.sky.sky_material as ProceduralSkyMaterial
-    sky_material.sky_top_color = Color("#7894aa").lerp(Color("#465969"),wet)
-    sky_material.sky_horizon_color = Color("#d7d9d6").lerp(Color("#8091a0"),wet)
-    for m in wet_materials:
-        m.roughness = lerpf(.89,.48,wet)
+        daylight.light_energy = lerpf(1.8,0.0,dark)
+        daylight.visible = daylight.light_energy>.01 # Gone behind the clouds, it costs nothing: no shadows, and every thing is drawn once.
 
 func position_at(x: float, y: float, s: float) -> Vector3:
     var u := clampf((s-START)/STEP,0,coords.size()-1.001)
     var a := floori(u)
     return coords[a].lerp(coords[a+1],u-a) + Vector3(x,y,0).rotated(Vector3.UP,heading(s))
+
+func lamp_at(number: int,side: int) -> Vector3:
+    return position_at(side*6.1,3.62,LAMPS.x+LAMPS.y*number)
 
 func frame(s: float) -> Transform3D:
     return Transform3D(Basis(Vector3.UP,heading(s)),position_at(0,0,s))
@@ -98,24 +105,31 @@ func section(s: float) -> int:
 func speed_limit(s: float) -> int:
     return SPEEDS[section(s)]
 
-func place(x: float,y: float,s: float,dim: Vector3,color: Color,kind: StringName = &"paint",yaw := 0.) -> void:
+## What a box can be made of, as street.gdshader numbers it.
+const STUFF := {"paint":0,"asphalt":1,"setts":2,"slabs":3,"plaster":4,"rail":5,"rustic":6,"kerb":7,"grass":8,"roof":9,"marking":10,"grate":11,"door":12}
+const LAMPS := Vector2(-15.0,34.0) # Where the first street lamp stands and how far it is to the next, on both sides of the street.
+const AROUND := 204.0 # The shaders count metres along the street modulo this: see STREET in street_light.gdshaderinc.
+
+func place(x: float,y: float,s: float,dim: Vector3,color: Color,kind := "paint",yaw := 0.) -> void:
     var placed := Transform3D(Basis(Vector3.UP,heading(s)+yaw).scaled_local(dim),position_at(x,y,s))
-    add(kind,s,placed,color)
+    # The ground is drawn apart from what stands on it: a puddle mirrors only the latter.
+    add("ground" if y+dim.y*.5<.33 else "box",s,placed,color,Color(STUFF[kind],x,fposmod(s,AROUND),0.))
     if (dim.y >= 4.0 and dim.x >= 3.0 and dim.z >= 3.0) or (dim.y >= 2.0 and dim.x < 0.2 and dim.z < 0.2) or (dim.y >= 0.2 and dim.y <= 0.35 and dim.z >= 6.0):
         collision_boxes.append(placed)
 
-func add(mesh: String,s: float,placed: Transform3D,color := Color.WHITE) -> void:
+func add(mesh: String,s: float,placed: Transform3D,color: Color,custom: Color) -> void:
     var key := "%s|%d" % [mesh,floori(s/SECTION)]
-    if not batches.has(key): batches[key] = [[],[]]
+    if not batches.has(key): batches[key] = [[],[],[]]
     batches[key][0].append(placed)
     batches[key][1].append(color)
+    batches[key][2].append(custom)
 
 ## One node for every mesh and section, in the middle of its instances.
 func flush() -> void:
     var kit := StreetKit.new()
     var pieces: Dictionary = kit.meshes
-    var plain := {"crown":crown(kit.material)}
-    for kind in ["paint","wall","rail","road","paving"]: plain[kind] = finish(kind)
+    ground = street_material()
+    var plain := {"tree":StreetTree.new().build(kit.material),"ground":cube(ground),"box":cube(street_material()),"halo":halo()}
     for key: String in batches:
         var name := key.get_slice("|",0)
         if not plain.has(name) and not pieces.has(name):
@@ -127,48 +141,44 @@ func flush() -> void:
         var batch := MultiMesh.new()
         batch.transform_format = MultiMesh.TRANSFORM_3D
         batch.use_colors = plain.has(name)
+        batch.use_custom_data = true
         batch.mesh = plain.get(name,pieces.get(name))
         batch.instance_count = transforms.size()
         for i in transforms.size():
             batch.set_instance_transform(i,transforms[i].translated(-middle))
             if batch.use_colors: batch.set_instance_color(i,batches[key][1][i])
+            batch.set_instance_custom_data(i,batches[key][2][i])
         var node := MultiMeshInstance3D.new()
         node.multimesh = batch
         node.position = middle
+        if name=="ground": node.layers = Mirror.UNSEEN
+        if name=="halo":
+            node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            node.extra_cull_margin = 4.0
         var box := batch.mesh is BoxMesh
         node.visibility_range_end = 250. if box else 195.
         node.visibility_range_end_margin = 14. if box else 10.
         add_child(node)
     batches.clear()
 
-func finish(kind: String) -> Mesh:
-    var material := StandardMaterial3D.new()
-    material.vertex_color_use_as_albedo = true
-    material.vertex_color_is_srgb = true
-    material.roughness = .89
-    if kind in ["road","wall","paving"]:
-        material.albedo_texture = load("res://assets/scenery/%s.jpg" % kind)
-        if kind!="wall": wet_materials.append(material)
-        material.uv1_triplanar = true
-        material.uv1_world_triplanar = true
-        material.uv1_scale = Vector3.ONE * (1.6 if kind=="wall" else .48)
-        material.uv1_triplanar_sharpness = 5.0
-    elif kind=="rail":
-        material.metallic = .60
-        material.roughness = .31
+func cube(material: Material) -> Mesh:
     var mesh := BoxMesh.new()
-    mesh.size = Vector3.ONE
     mesh.material = material
     return mesh
 
-func crown(material: Material) -> Mesh:
-    var mesh := SphereMesh.new()
-    mesh.radial_segments = 8
-    mesh.rings = 4
-    mesh.radius = 1.
-    mesh.height = 2.
-    mesh.material = material
+func halo() -> Mesh:
+    var mesh := QuadMesh.new()
+    mesh.material = ShaderMaterial.new()
+    (mesh.material as ShaderMaterial).shader = load("res://halo.gdshader")
     return mesh
+
+func street_material() -> ShaderMaterial:
+    var material := ShaderMaterial.new()
+    material.shader = load("res://street.gdshader")
+    material.set_shader_parameter("surfaces",load("res://assets/surfaces/street.jpg"))
+    material.set_shader_parameter("reliefs",load("res://assets/surfaces/street_relief.png"))
+    material.set_shader_parameter("grain",load("res://assets/surfaces/noise.png"))
+    return material
 
 func label_at(label: String,x: float,y: float,s: float,rotation_local: float,pixels: float,ink: Color) -> void:
     var node := Label3D.new()
@@ -184,7 +194,8 @@ func label_at(label: String,x: float,y: float,s: float,rotation_local: float,pix
     node.rotation.y = heading(s)+rotation_local
 
 func detail(name: String,x: float,y: float,s: float,yaw: float) -> void:
-    add(name,s,Transform3D(Basis(Vector3.UP,heading(s)+yaw),position_at(x,y,s)))
+    var piece := 1 if name in ["window","arch"] else 2 if name=="shop" else 3 if name in ["ratusha","station"] else 0
+    add(name,s,Transform3D(Basis(Vector3.UP,heading(s)+yaw),position_at(x,y,s)),Color.WHITE,Color(x,fposmod(s,AROUND),yaw,piece+.1*shutters))
 
 func setup() -> void:
     rng.seed = 1928
@@ -194,48 +205,51 @@ func setup() -> void:
         coords.append(coords[-1]+Vector3(sin(a),0,cos(a))*STEP)
     var env := Environment.new()
     env.background_mode = Environment.BG_SKY
-    var sky := Sky.new()
-    var sky_material := ProceduralSkyMaterial.new()
-    sky_material.sky_top_color = Color("#7894aa")
-    sky_material.sky_horizon_color = Color("#d7d9d6")
-    sky_material.ground_horizon_color = Color("#b8b3a9")
-    sky_material.sun_angle_max = 24.0
-    sky.sky_material = sky_material
-    env.sky = sky
-    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color("#d0dde4")
-    env.ambient_light_energy = .63
+    var dome := ShaderMaterial.new()
+    dome.shader = load("res://sky.gdshader")
+    dome.set_shader_parameter("grain",load("res://assets/surfaces/noise.png"))
+    env.sky = Sky.new()
+    env.sky.sky_material = dome
+    env.sky.radiance_size = Sky.RADIANCE_SIZE_128
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+    env.tonemap_mode = Environment.TONE_MAPPER_AGX
+    env.tonemap_agx_contrast = 1.36
     env.fog_enabled = true
-    env.fog_light_color = Color("#c3cbcd")
-    env.fog_density = .004
+    env.fog_aerial_perspective = .55
+    env.fog_sky_affect = 0.0
+    env.ssao_enabled = true
+    env.ssao_radius = 1.4
+    env.ssao_intensity = 2.6
+    env.glow_enabled = true
+    env.glow_hdr_threshold = .92
+    env.glow_intensity = .5
     var world := WorldEnvironment.new()
     weather_environment = env
     world.environment = env
     add_child(world)
     var light := DirectionalLight3D.new()
     light.rotation_degrees = Vector3(-42,-27,0)
-    light.light_color = Color("#ffe8cf")
-    light.light_energy = .72
+    light.light_color = Color("#ffe3bd")
     light.shadow_enabled = true
     light.directional_shadow_max_distance = 88
     daylight = light
     add_child(light)
 
     for s in range(-75,int(END)-17,6):
-        place(0,-.26,s,Vector3(43,.36,6.45),STONE)
+        place(0,-.26,s,Vector3(43,.36,6.45),STONE,"setts")
         var historic := s>STOPS[4]-220. and s<STOPS[4]+330.
-        place(0,-.055,s,Vector3(12,.17,6.25),RAILBED if historic else ROAD,&"paving" if historic else &"road")
-        place(0,.025,s,Vector3(3.22,.024,6.15),RAILBED,&"paving")
+        place(0,-.055,s,Vector3(12,.17,6.25),RAILBED if historic else ROAD,"setts" if historic else "asphalt")
+        place(0,.025,s,Vector3(3.22,.024,6.15),RAILBED,"setts")
         for x in [-.755,.755]:
-            place(x,.058,s,Vector3(.071,.028,6.13),STEEL,&"rail")
+            place(x,.058,s,Vector3(.071,.028,6.13),STEEL,"rail")
             place(x+.087,.046,s,Vector3(.028,.013,6.13),Color("#252522"))
         for side in [-1,1]:
-            place(side*7.23,.055,s,Vector3(2.56,.24,6.28),STONE,&"paving")
-            place(side*5.98,.07,s,Vector3(.22,.22,6.23),KERB)
+            place(side*7.23,.055,s,Vector3(2.56,.24,6.28),STONE,"slabs")
+            place(side*5.98,.07,s,Vector3(.22,.22,6.23),KERB,"kerb")
             if s%12==3:
-                place(side*4.92,.037,s,Vector3(.085,.013,2.85),Color("#b3aa96"))
+                place(side*4.92,.037,s,Vector3(.085,.013,2.85),Color("#b3aa96"),"marking")
             if s%24==21:
-                place(side*5.5,.04,s,Vector3(.24,.015,.38),Color("#343936"))
+                place(side*5.5,.04,s,Vector3(.24,.015,.38),Color("#343936"),"grate")
         place(0,4.43,s,Vector3(.023,.024,6.19),Color("#465151"))
 
     for s in range(-36,int(END)-44,19):
@@ -243,10 +257,10 @@ func setup() -> void:
         var is_square := absf(s-STOPS[4])<47. or absf(s-STOPS[8])<53.
         for side in [-1,1]:
             if is_square and side==1:
-                place(14.3,.062,s,Vector3(15.8,.16,19.2),Color("#ada192"),&"paving")
+                place(14.3,.062,s,Vector3(15.8,.16,19.2),Color("#ada192"),"setts")
                 if absf(s-STOPS[4])>22. and absf(s-STOPS[8])>23.: street_tree(10.4,s+1.9)
             elif (s<180. or district in [2,6] and posmod(s,570)<210) and side==1:
-                place(15.7,-.058,s,Vector3(17.,.14,19.3),Color("#7e8565"))
+                place(15.7,-.058,s,Vector3(17.,.14,19.3),Color("#7e8565"),"grass")
                 street_tree(9.9,s+2.8)
                 street_tree(14.1,s+7.0)
                 street_tree(18.3,s-3.8)
@@ -254,17 +268,18 @@ func setup() -> void:
                 building(side,s,district)
             else:
                 for line in range(7):
-                    place(side*5.02,.041,s-3.9+line*.7,Vector3(1.80,.01,.30),Color("#d1c7b1"))
+                    place(side*5.02,.041,s-3.9+line*.7,Vector3(1.80,.01,.30),Color("#d1c7b1"),"marking")
                 street_tree(side*7.1,s-3)
+    shutters = 0
     for i in [4,8]:
         var plaza_center: float = STOPS[i]+5.0
         for j in [-2,-1,0,1,2]:
             var z := plaza_center+float(j)*17.0
-            place(23.8,.036,z,Vector3(15.5,.16,17.5),Color("#a59985"),&"paving")
+            place(23.8,.036,z,Vector3(15.5,.16,17.5),Color("#a59985"),"setts")
             var h := 9.6+float((j+3)%3)*1.5
             var col: Color = [Color("#b6a187"),Color("#bca88f"),Color("#9d8171")][(j+3)%3]
-            place(29.2,h*.5,z,Vector3(6.3,h,16.7),col,&"wall")
-            place(29.2,h+.12,z,Vector3(6.7,.30,17.0),Color("#715951"))
+            place(29.2,h*.5,z,Vector3(6.3,h,16.7),col,"plaster")
+            place(29.2,h+.12,z,Vector3(6.7,.30,17.0),Color("#715951"),"roof")
             for k in [-2,-1,0,1,2]:
                 for y in [3.75,6.35,8.70]:
                     if y+1.12<h: detail("arch" if y==3.75 else "window",26.02,y,z+k*2.8,-PI/2)
@@ -274,11 +289,12 @@ func setup() -> void:
         var label_name: String = ["ПОГУЛЯНКА","ПЛОЩА РИНОК","ЛЬВІВ · ВОКЗАЛ"][[0,4,8].find(i)]
         var z: float = STOPS[i]+10.6
         place(5.04,2.83,z,Vector3(3.13,.46,.13),Color("#314e64"))
-        label_at(label_name,5.04,2.83,z-.074,PI,.0044,Color("#f0ead9"))
+        for side in [-1,1]: label_at(label_name,5.04,2.83,z+side*.074,0. if side==1 else PI,.0044,Color("#f0ead9"))
     for s in range(-20,int(END)-31,34):
         for side in [-1,1]:
             place(side*6.10,2.33,s,Vector3(.087,4.56,.085),DARK)
             detail("lamp",side*6.81,.175,s+5.0,PI if side==1 else 0.0)
+            add("halo",s,Transform3D(Basis.IDENTITY,position_at(side*6.1,3.55,s+5.0)),Color.WHITE,Color())
         place(0,4.55,s,Vector3(12.3,.017,.020),DARK)
     for i in STOPS.size():
         platform(i)
@@ -327,10 +343,10 @@ func traffic_material(color: Color) -> StandardMaterial3D:
 
 func build_crossing(i: int) -> void:
     var s: float = JUNCTIONS[i]
-    place(0,-.062,s,Vector3(38.,.16,8.1),ROAD,&"road")
+    place(0,-.062,s,Vector3(38.,.16,8.1),ROAD,"asphalt")
     for lane in [-1,1]:
         for j in range(10):
-            place(-5.2+j*1.15,.037,s+lane*5.0,Vector3(.55,.012,1.78),Color("#d3c7ae"))
+            place(-5.2+j*1.15,.037,s+lane*5.0,Vector3(.55,.012,1.78),Color("#d3c7ae"),"marking")
     place(4.4,1.5,s-8.,Vector3(.115,3,.115),DARK)
     place(4.4,3.14,s-8.,Vector3(.39,.47,.25),DARK)
     var signal_light := Node3D.new()
@@ -392,15 +408,16 @@ func building(side: int,s: float,district: int) -> void:
     var row := floori(s/19)
     var scheme := [Color("#ba9c83"),Color("#b7a48c"),Color("#9e7867"),Color("#aaa591"),Color("#b7a792"),Color("#ac9181"),Color("#af9b86"),Color("#9c8575"),Color("#b5a69a")]
     var col: Color = scheme[(row+district+2)%scheme.size()]
+    shutters = posmod(row*3+side*2+district,5)
     var height := rng.randf_range(8.2,16.6)
     var length := rng.randf_range(14.6,18.2)
     var face := 8.63+float(district%3)*.24
     var roof := Color("#69514a") if row%3!=0 else Color("#5c5c53")
-    place(side*(face+3.8),height*.5,s,Vector3(7.6,height,length),col,&"wall")
-    place(side*(face+3.8),height+.11,s,Vector3(7.92,.30,length+.27),roof)
-    place(side*(face+3.9),height+.43,s,Vector3(7.3,.44,length-.6),roof.lightened(.075))
-    place(side*(face-.03),2.99,s,Vector3(.29,.20,length),col.lightened(.21),&"wall")
-    place(side*(face-.07),1.32,s,Vector3(.16,2.63,length),col.darkened(.15),&"wall")
+    place(side*(face+3.8),height*.5,s,Vector3(7.6,height,length),col,"plaster")
+    place(side*(face+3.8),height+.11,s,Vector3(7.92,.30,length+.27),roof,"roof")
+    place(side*(face+3.9),height+.43,s,Vector3(7.3,.44,length-.6),roof.lightened(.075),"roof")
+    place(side*(face-.03),2.99,s,Vector3(.29,.20,length),col.lightened(.21),"plaster")
+    place(side*(face-.07),1.32,s,Vector3(.16,2.63,length),col.darkened(.15),"rustic")
     var bays := 4 if length<16.1 else 5
     var levels := clampi(floori((height-3.0)/2.7),2,5)
     for k in bays:
@@ -408,8 +425,8 @@ func building(side: int,s: float,district: int) -> void:
         if row%3!=0 and k%2==0:
             detail("shop",side*(face-.02),.17,z,-side*PI/2)
         else:
-            place(side*(face-.14),1.39,z,Vector3(.125,2.14,1.64),Color("#61564a"))
-            place(side*(face-.23),1.46,z,Vector3(.034,1.75,1.28),Color("#62523d"))
+            place(side*(face-.14),1.39,z,Vector3(.125,2.14,1.64),Color("#61564a"),"door")
+            place(side*(face-.23),1.46,z,Vector3(.034,1.75,1.28),Color("#62523d"),"door")
         for floor_number in levels:
             var y := 4.07+floor_number*2.44
             if y+1.24>=height: continue
@@ -424,26 +441,22 @@ func building(side: int,s: float,district: int) -> void:
         label_at(shop,side*(face-.27),2.76,s,-side*PI/2,.0036,Color("#edddbb"))
 
 func street_tree(x: float,s: float) -> void:
-    place(x,1.37,s,Vector3(.22,2.65,.22),Color("#74604b"))
-    for j in range(5):
-        var size := Vector3(.70+j*.13,.675+j*.06,.70+j*.13)
-        add("crown",s,Transform3D(Basis.from_scale(size),position_at(x+sin(j*2.4)*.55,2.8+j*.22,s+cos(j*2.4)*.56)),Color("#626e4e").lightened(.032*j))
-
-func plaza(s: float) -> void:
-    place(13.5,.025,s,Vector3(14,.23,18.9),Color("#aaa394"),&"paving")
-    for i in [-1,1]:
-        street_tree(10.0,s+float(i)*5.2)
-        place(13.0,.43,s+float(i)*4.7,Vector3(1.22,.52,2.80),STONE,&"wall")
-    place(19.1,3.2,s,Vector3(3,6.6,18.4),Color("#b9b1a2"),&"wall")
-    for i in [-1,0,1]:
-        var z := s+float(i)*5.5
-        place(17.53,2.43,z,Vector3(.41,4.6,1.15),Color("#ccc2af"),&"wall")
-        place(18.17,5.59,z,Vector3(1.72,2.40,1.50),Color("#bfb5a3"),&"wall")
+    var luck := fposmod(sin(s*12.9898+x*78.233)*43758.5453,1.0)
+    var paved := absf(x)<9.
+    var tall := lerpf(.88,1.08,luck) if paved else lerpf(1.1,1.65,luck) # In the park they have had more room to grow.
+    var wide := tall*lerpf(.92,1.12,fposmod(luck*7.3,1.0))
+    var yaw := luck*TAU
+    add("tree",s,Transform3D(Basis(Vector3.UP,heading(s)+yaw).scaled_local(Vector3(wide,tall,wide)),position_at(x,0,s)),Color(1,1,1).lerp(Color(1.07,1.0,.84),fposmod(luck*3.1,1.0)),Color(x,fposmod(s,AROUND),yaw,0.))
+    if paved:
+        place(x,.168,s,Vector3(1.25,.03,1.25),Color("#5a4c3c"),"grass")
+        for side in [-1,1]:
+            place(x+side*.66,.18,s,Vector3(.09,.05,1.41),KERB,"kerb")
+            place(x,.18,s+side*.66,Vector3(1.23,.05,.09),KERB,"kerb")
 
 func platform(i: int) -> void:
     var s: float = STOPS[i]
-    place(2.99,.135,s+3.8,Vector3(3.51,.30,25.5),Color("#b0a58f"),&"paving")
-    place(1.31,.295,s+3.8,Vector3(.12,.026,25.1),Color("#c3a46d"))
+    place(2.99,.135,s+3.8,Vector3(3.51,.30,25.5),Color("#b0a58f"),"slabs")
+    place(1.31,.295,s+3.8,Vector3(.12,.026,25.1),Color("#c3a46d"),"marking")
     detail("shelter",4.02,.286,s,PI/2)
     place(4.52,2.28,s+.2,Vector3(.090,.39,3.30),Color("#334440"))
     label_at(NAMES[i],4.46,2.28,s+.2,-PI/2,.0044,Color("#eee0bd"))

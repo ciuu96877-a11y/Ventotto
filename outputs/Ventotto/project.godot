@@ -9,6 +9,16 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 
+[shader_globals]
+weather_time={
+"type": "float",
+"value": 0.0
+}
+glass_water={
+"type": "float",
+"value": 0.0
+}
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

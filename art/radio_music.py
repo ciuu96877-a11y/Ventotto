@@ -1,9 +1,9 @@
-"""Synthesise the six tracks of the tram radio. Everything is generated here from notes and noise.
+"""Synthesise the eight tracks of the tram radio. Everything is generated here from notes and noise.
 
 Run from the repository root (needs numpy, scipy and ffmpeg), then let Godot import the files:
     python art/radio_music.py outputs/Ventotto/assets/radio [track ...]
 
-«Щедрик» uses the traditional four-note tune as Leontovych (d. 1921) set it; the other five are original.
+«Щедрик» uses the traditional four-note tune as Leontovych (d. 1921) set it; the other seven are original.
 """
 import subprocess
 import sys
@@ -110,6 +110,38 @@ def snare(tone=185, length=.2):
 def hat(length=.05):
     t = times(length)
     return edges(noise(length, 7000, 15000) * np.exp(-t / (length * .4)), .001, .01)
+
+
+def cymbal(length=.5):
+    """A ride cymbal: a ping and a long soft wash."""
+    t = times(length)
+    ping = sum(np.sin(2 * np.pi * f * t + i) for i, f in enumerate((3170, 4390, 5230, 6870)))
+    return edges(.12 * ping * np.exp(-t / .05) + .8 * noise(length, 5000, 13000) * np.exp(-t / (length * .3)), .001, .05)
+
+
+def brush(length=.3):
+    """A wire brush swept over the snare drum."""
+    t = times(length)
+    return edges(noise(length, 1500, 7000) * np.sin(np.pi * np.minimum(1, t / length)) ** 2, .01, .02)
+
+
+def blown(f, dur, partials, scoop, depth):
+    """A wind instrument: slides up into the note from `scoop` cents below, and its vibrato comes in late."""
+    t = times(dur)
+    slide = 2 ** (-scoop / 1200 * np.exp(-t / .045))
+    phase = 2 * np.pi * f * np.cumsum(slide * (1 + depth * np.clip((t - .16) / .3, 0, 1) * np.sin(2 * np.pi * 5.3 * t))) / SR
+    return sum(level * np.sin(phase * k) for k, level in partials if f * k < SR * .45)
+
+
+def clarinet(f, dur):
+    tone = blown(f, dur, [(k, (1.0 if k % 2 else .16) / k ** 1.25) for k in range(1, 14)], 35, .004)
+    return edges(tone + .012 * noise(dur, 2000, 8000)[:len(tone)], .022, .05)
+
+
+def horn(f, dur):
+    """A trumpet under a hat: strongest around 750 Hz, with little left above 3 kHz."""
+    level = [(k, np.exp(-(np.log2(f * k / 750) / 1.1) ** 2)) for k in range(1, 12)]
+    return edges(blown(f, dur, level, 80, .006) * .6, .025, .07)
 
 
 class Song:
@@ -372,6 +404,141 @@ def square_dance():
     return song.finish(kicks, 1.2)
 
 
+def swung(beat):
+    """Where a beat falls in time: the second eighth note of each pair comes late, on the last third."""
+    whole = int(beat)
+    return whole + (2 / 3 if beat - whole == .5 else beat - whole)
+
+
+def coffee_swing():
+    """A café band: clarinet, vibraphone, accordion, guitar, bass and drums. Intro, AABA, a two-bar ending."""
+    beat = 60 / 136
+    voicings = {'F6': 'A3 D4 G4', 'F7': 'A3 Eb4 G4', 'D7': 'F#3 C4 E4', 'Gm7': 'F3 Bb3 D4', 'C7': 'E3 Bb3 D4', 'Bb6': 'Bb3 D4 G4',
+                'Bo7': 'B3 D4 Ab4', 'A7': 'G3 C#4 E4', 'G7': 'F3 B3 E4'}
+    # One bar each: chords (the second one enters on beat 3) and the walking bass.
+    head = ['F6|F2 A2 C3 C#3', 'D7|D3 C3 A2 F#2', 'Gm7|G2 A2 Bb2 B2', 'C7|C3 Bb2 G2 E2',
+            'F6 F7|F2 A2 C3 Eb3', 'Bb6 Bo7|Bb2 D3 B2 D3']
+    turn = ['F6 D7|C3 A2 D3 F#2', 'Gm7 C7|G2 Bb2 C3 E2']
+    close = ['Gm7 C7|G2 Bb2 C3 E2', 'F6|F2 C3 D3 G#2']
+    bridge = ['A7|A2 C#3 E3 C#3', 'A7|A2 B2 C#3 Eb3', 'D7|D3 F#2 A2 C3', 'D7|D3 C3 A2 Ab2', 'G7|G2 B2 D3 B2', 'G7|G2 B2 D3 F#2',
+              'Gm7|G2 Bb2 D3 Db3', 'C7|C3 Bb2 G2 E2']
+    bars = ['Gm7|G2 A2 Bb2 B2', 'C7|C3 Bb2 A2 G2'] + head + turn + head + close + bridge + head + close + ['Gm7 C7|G2 Bb2 C3 E2']
+    song = Song(beat * 4 * (len(bars) + 1) + .8)
+    tune = [[(.5, 'C5', .5), (1, 'D5', .5), (1.5, 'F5', 1), (2.5, 'A5', .5), (3, 'G5', .5), (3.5, 'F#5', 1.5)],
+            [(1.5, 'A5', .5), (2, 'F#5', .5), (2.5, 'D5', 1)],
+            [(.5, 'Bb4', .5), (1, 'D5', .5), (1.5, 'F5', 1), (2.5, 'A5', .5), (3, 'G5', .5), (3.5, 'E5', 1.5)],
+            [(1.5, 'G5', .5), (2, 'E5', .5), (2.5, 'C5', 1)],
+            [(0, 'A5', 1), (1, 'A5', .5), (1.5, 'F5', .5), (2, 'G5', .5), (2.5, 'F5', .5), (3, 'Eb5', 1)],
+            [(0, 'D5', .5), (.5, 'F5', .5), (1, 'Bb5', 1), (2, 'Ab5', .5), (2.5, 'F5', .5), (3, 'D5', 1)]]
+    asking = [[(0, 'C5', .5), (.5, 'F5', .5), (1, 'A5', 1), (2, 'C6', .5), (2.5, 'A5', .5), (3, 'F#5', 1)],
+              [(0, 'G5', .5), (.5, 'Bb5', .5), (1, 'D5', .5), (1.5, 'G5', .5), (2, 'E5', 1.5)]]
+    answering = [[(0, 'Bb5', .5), (.5, 'A5', .5), (1, 'G5', .5), (1.5, 'D5', .5), (2, 'E5', .5), (2.5, 'G5', .5), (3, 'Bb5', .5),
+                  (3.5, 'A5', .5)],
+                 [(0, 'F5', 2.5)]]
+    middle = [[(0, 'G5', 1.5), (1.5, 'E5', .5), (2, 'C#5', 1), (3, 'E5', 1)], [(0, 'G5', .5), (.5, 'A5', .5), (1, 'G5', .5), (1.5, 'E5', 2)],
+              [(0, 'F#5', 1.5), (1.5, 'D5', .5), (2, 'C5', 1), (3, 'D5', 1)], [(0, 'F#5', .5), (.5, 'G5', .5), (1, 'F#5', .5), (1.5, 'D5', 2)],
+              [(0, 'F5', 1.5), (1.5, 'D5', .5), (2, 'B4', 1), (3, 'D5', 1)], [(0, 'F5', .5), (.5, 'G5', .5), (1, 'F5', .5), (1.5, 'D5', 2)],
+              [(0, 'F5', .5), (.5, 'G5', .5), (1, 'Bb5', 1), (2, 'A5', .5), (2.5, 'G5', .5), (3, 'F5', 1)],
+              [(0, 'E5', .5), (.5, 'G5', .5), (1, 'Bb5', 1), (2, 'A5', .5), (2.5, 'G5', .5), (3, 'E5', .5), (3.5, 'D5', .5)]]
+    lead = [[], []] + tune + asking + tune + answering + middle + tune + answering + [
+        [(.5, 'C5', .5), (1, 'D5', .5), (1.5, 'F5', .5), (2, 'E5', .5), (2.5, 'G5', .5), (3, 'Bb5', .5), (3.5, 'E5', .5)]]
+    for bar, line in enumerate(bars):
+        at = bar * 4 * beat
+        chords, walk = line.split('|')
+        chords = chords.split()
+        for p, n in enumerate(walk.split()):
+            song.put(at + p * beat, bass(hz(n), beat * .92, 420), .48, .04)
+            chord = voicings[chords[p * len(chords) // 4]]
+            for i, c in enumerate(chord.split()):  # Rhythm guitar: a short chop on every beat, stronger on two and four.
+                song.put(at + p * beat + i * .006, struck(hz(c), .30, .13 if p % 2 else .09, .9), .17 if p % 2 else .12, .15)
+            song.put(at + p * beat, kick(55), .10, .02)
+            song.put(at + p * beat, cymbal(.55), .060 if p % 2 else .048, .1)
+            if p % 2:
+                song.put(at + swung(p + .5) * beat, cymbal(.4), .034, .1)
+                song.put(at + p * beat, hat(.06), .045, .05)
+                song.put(at + p * beat, brush(.16), .05, .1)
+        chorus = (bar - 2) // 8
+        for p, n, size in lead[bar]:
+            start = at + swung(p) * beat
+            length = (swung(p + size) - swung(p)) * beat
+            if chorus == 2:
+                song.put(start, bell(hz(n), length + .35), .20, .4)
+                song.put(start, struck(hz(n) / 2, length + .2, .5, .7), .13, .3)
+                continue
+            song.put(start, clarinet(hz(n), length * .94), .25, .3)
+            if chorus == 1:
+                song.put(start, bell(hz(n), length + .2), .07, .4)
+            elif chorus >= 3:
+                song.put(start, reeds(hz(n) / 2, length * .92, .8), .12, .3)
+    at = len(bars) * 4 * beat
+    song.put(at, bass(hz('F2'), 1.6, 420), .5, .1)
+    song.put(at, cymbal(1.8), .07, .2)
+    song.put(at, kick(55), .3, .1)
+    for i, n in enumerate(('A3', 'D4', 'G4', 'C5', 'F5')):
+        song.put(at + i * .025, struck(hz(n), 1.9, .8, .9), .16, .4)
+    song.put(at, clarinet(hz('A5'), 1.5), .14, .4)
+    return song.finish(room=.9)
+
+
+def empty_tram_blues():
+    """A slow twelve-bar blues in G for trumpet and electric piano, three to the beat. Four bars of intro, one chorus, a last chord."""
+    beat = 60 / 64
+    voicings = {'G7': 'F3 B3 E4', 'C7': 'E3 Bb3 D4', 'C#o7': 'E3 Bb3 C#4 G4', 'E7': 'D3 G#3 C#4', 'Am7': 'G3 C4 E4', 'D7': 'F#3 C4 E4'}
+    turn = ['Am7|A2 C3 E3 Eb3', 'D7|D3 C3 A2 F#2', 'G7 C7|G2 B2 C3 C#3', 'G7 D7|D3 B2 A2 F#2']
+    bars = turn + ['G7|G2 B2 D3 B2', 'C7|C3 Bb2 G2 E2', 'G7|G2 B2 D3 E3', 'G7|F3 D3 B2 G2', 'C7|C3 E3 G3 E3', 'C#o7|C#3 E3 G3 E3',
+                   'G7|D3 B2 G2 F2', 'E7|E2 G#2 B2 G#2'] + turn
+    song = Song(beat * 4 * len(bars) + 5.2)
+    a, b = 1 / 3, 2 / 3
+    trumpet = {3: [(3 + a, 'D4', a), (3 + b, 'F4', a)],
+               4: [(0, 'G4', 1 + b), (1 + b, 'Bb4', a), (2, 'D5', 1.6)],
+               5: [(b, 'D5', a), (1, 'C5', b), (1 + b, 'Bb4', a), (2, 'G4', 1.6)],
+               7: [(1, 'D5', b), (1 + b, 'F5', a), (2, 'G5', 1), (3, 'F5', b), (3 + b, 'D5', a)],
+               8: [(0, 'C5', 1 + b), (1 + b, 'Bb4', a), (2, 'G4', b), (2 + b, 'Bb4', a), (3, 'C5', 1)],
+               9: [(0, 'C#5', 1), (1, 'Bb4', b), (1 + b, 'G4', 2)],
+               10: [(b, 'B4', a), (1, 'D5', b), (1 + b, 'G5', 1.9)],
+               11: [(0, 'E5', b), (b, 'D5', a), (1, 'B4', b), (1 + b, 'G#4', a), (2, 'B4', 1.5)],
+               12: [(0, 'C5', b), (b, 'D5', a), (1, 'E5', 1), (2, 'C5', b), (2 + b, 'A4', a), (3, 'C5', .9)],
+               13: [(0, 'D5', b), (b, 'C5', a), (1, 'A4', b), (1 + b, 'F#4', a), (2, 'A4', b), (2 + b, 'C5', a), (3, 'D5', .8)],
+               14: [(0, 'G4', b), (b, 'Bb4', a), (1, 'G4', 1.6)],
+               15: [(2, 'D4', b), (2 + b, 'F4', a), (3, 'F#4', b), (3 + b, 'D4', a)]}
+    piano = {0: [(1, 'E5', b), (1 + b, 'D5', a), (2, 'C5', 1.5)], 1: [(1, 'C5', b), (1 + b, 'A4', a), (2, 'F#4', 1.5)],
+             2: [(b, 'D5', a), (1, 'Bb4', b), (1 + b, 'G4', a), (2, 'E4', 1.5)],
+             6: [(b, 'D5', a), (1, 'F5', a), (1 + a, 'D5', a), (1 + b, 'Bb4', a), (2, 'G4', b), (2 + b, 'Bb4', a), (3, 'G4', 1)],
+             14: [(2 + b, 'E5', a), (3, 'C5', b), (3 + b, 'Bb4', a)], 15: [(0, 'B4', b), (b, 'G4', a), (1, 'D4', 1)]}
+    for bar, line in enumerate(bars):
+        at = bar * 4 * beat
+        chords, walk = line.split('|')
+        chords = chords.split()
+        for p, n in enumerate(walk.split()):
+            song.put(at + p * beat, bass(hz(n), beat * .95, 300), .5, .05)
+            song.put(at + p * beat, brush(beat * .62), .035, .15)
+            if p % 2:
+                song.put(at + p * beat, snare(170, .16), .055, .2)
+                song.put(at + p * beat, hat(.06), .035, .1)
+            else:
+                song.put(at + p * beat, kick(50), .20, .05)
+            song.put(at + p * beat, cymbal(.6), .030, .15)
+            song.put(at + (p + b) * beat, cymbal(.5), .020, .15)
+            if p * len(chords) % 4 == 0:
+                for i, c in enumerate(voicings[chords[p * len(chords) // 4]].split()):
+                    song.put(at + p * beat + i * .02, tine(hz(c), beat * 4 / len(chords), 1.3), .15, .35)
+            elif p % 2 and bar >= 4:
+                for i, c in enumerate(voicings[chords[p * len(chords) // 4]].split()):
+                    song.put(at + (p + b) * beat + i * .01, tine(hz(c), beat * .5, .5), .08, .3)
+        for p, n, size in trumpet.get(bar, []):
+            song.put(at + p * beat, horn(hz(n), size * beat * .97), .30, .5)
+        for p, n, size in piano.get(bar, []):
+            song.put(at + p * beat, tine(hz(n), size * beat + .5, .9), .19, .45)
+    at = len(bars) * 4 * beat
+    for n in ('G2', 'D3'):
+        song.put(at, bass(hz(n), 2.6, 300), .4, .1)
+    for i, n in enumerate(('F3', 'B3', 'E4', 'A4')):
+        song.put(at + i * .07, tine(hz(n), 4.4, 2.2), .15, .5)
+    song.put(at, horn(hz('G4'), 2.6), .26, .6)
+    song.put(at, cymbal(2.5), .05, .3)
+    return song.finish(room=1.8)
+
+
 def tuning():
     """The dial passing between stations: a short breath of noise with a sliding whistle."""
     t = times(.55)
@@ -382,7 +549,8 @@ def tuning():
 
 
 TRACKS = {'shchedryk': shchedryk, 'kolomyika': kolomyika, 'night_run': night_run,
-          'rain_on_glass': rain_on_glass, 'last_tram': last_tram, 'square_dance': square_dance, 'tuning': tuning}
+          'rain_on_glass': rain_on_glass, 'last_tram': last_tram, 'square_dance': square_dance, 'coffee_swing': coffee_swing,
+          'empty_tram_blues': empty_tram_blues, 'tuning': tuning}
 
 
 def render(name):

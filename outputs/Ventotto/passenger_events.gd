@@ -217,7 +217,6 @@ func attack() -> void:
         finish("Пасажир припинив бійку. Конфлікт коштував репутації.",0,0)
 
 func choose(option: int) -> void:
-    if phase=="defeat":game.restart_run();return
     if phase=="result":leave();return
     if phase=="fight":
         if option==0 and help_seconds<0.0:help_seconds=12.0;message="Диспетчер викликав допомогу. Протримайтеся.";voice("help")
@@ -308,7 +307,7 @@ func struck(person: Node3D) -> void:
     refresh()
 
 func handle_input(event: InputEvent) -> bool:
-    if not game.driving or game.paused or game.derailed or game.finished:return false
+    if not game.driving or game.paused or game.derailed or game.finished or game.shift.opened:return false
     if interacting and phase=="fight":
         if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT:
             blocking_requested=event.pressed
@@ -321,7 +320,6 @@ func handle_input(event: InputEvent) -> bool:
     if event is InputEventKey and event.pressed and not event.echo:
         var key:int=event.physical_keycode
         if key==KEY_G:
-            if phase=="defeat":get_viewport().set_input_as_handled();return true
             if interacting:
                 if phase=="fight":choose(1)
                 else:leave();phase="waiting" if phase=="dialogue" else phase
@@ -332,7 +330,7 @@ func handle_input(event: InputEvent) -> bool:
             return true
         if interacting:
             if key==KEY_ESCAPE:return false
-            if key==KEY_ENTER and phase in ["result","defeat"]:choose(0)
+            if key==KEY_ENTER and phase=="result":choose(0)
             elif key>=KEY_1 and key<=KEY_4:choose(key-KEY_1)
             elif key==KEY_F and phase=="dialogue":game.toggle_doors()
             get_viewport().set_input_as_handled()
@@ -429,9 +427,9 @@ func tick(dt: float) -> void:
                 reputation=maxi(0,reputation-12)
                 phase="defeat"
                 game.driver.guard=false
-                Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+                game.shift.interrupt("beaten")
         if attack_clock>2.55:attack_clock=0.0;attack_hit=false
-        if help_seconds>=0.0:
+        if help_seconds>=0.0 and phase=="fight":
             help_seconds-=dt
             if help_seconds<=0.0:finish("Допомога прибула. Порушник заспокоївся.",1,0)
     elif phase=="help":
@@ -463,12 +461,12 @@ func tick(dt: float) -> void:
 func refresh() -> void:
     if panel==null:return
     score.text="ЗА ЗМІНУ  %d грн\nРЕПУТАЦІЯ  %d / 100" % [cash,reputation]
-    panel.visible=interacting
+    panel.visible=interacting and phase!="defeat"
     cue.get_parent().visible=not interacting and phase!="idle"
     if phase=="smooth":cue.text="Плавна їзда: %d / 20 с\nБез різких прискорень" % int(smooth_seconds)
     elif phase=="result":cue.text=result_message
     else:cue.text="Пасажир кличе водія\nG — поговорити після зупинки"
-    if not interacting:return
+    if not panel.visible:return
     var labels:Array[String]=[]
     title.text={"drunk":"Пасажир напідпитку","grandma":"Невдоволена бабуся","fare":"Перевірка квитків"}.get(kind,"")
     dialogue.text=message
@@ -479,10 +477,6 @@ func refresh() -> void:
         meters.text="Здоров’я %d   Витривалість %d\nНатиск пасажира %d\nЛКМ — удар · ПКМ / Shift — блок\n" % [int(health),int(stamina),maxi(0,int(resolve))]
         if help_seconds>=0.0:meters.text+="Допомога: %d с" % ceili(help_seconds)
         labels=["1  Викликати допомогу","2  Відступити до кабіни"]
-    elif phase=="defeat":
-        title.text="РЕЙС ПЕРЕРВАНО"
-        dialogue.text="Водій постраждав у бійці. Продовжити рейс неможливо."
-        labels=["Enter  Почати заново"]
     elif phase=="result":dialogue.text=result_message;labels=["Enter  Повернутися до керування"]
     elif phase=="help":meters.text="Допомога: %d с" % ceili(help_seconds)
     elif kind=="drunk":

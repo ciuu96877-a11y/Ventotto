@@ -1,11 +1,12 @@
 extends Node3D
 ## The radio on the driver's desk. T or a click goes to the next station and, after the last one, switches it off.
 
-# Name, frequency on the dial, and tracks: file in assets/radio and title.
+# Name, frequency on the dial, and tracks: file in assets/radio and title. A station with a fourth item is sold in the shop under that id.
 const STATIONS := [
     ["Хвиля Погулянки","98.4",[["shchedryk","Щедрик"],["kolomyika","Коломийка"]]],
     ["Тиха колія","101.2",[["night_run","Нічний рейс"],["rain_on_glass","Дощ на склі"]]],
     ["Рейка FM","104.7",[["last_tram","Останній трамвай"],["square_dance","Площа танцює"]]],
+    ["Джаз-депо","92.1",[["coffee_swing","Кава на Вірменській"],["empty_tram_blues","Блюз порожнього вагона"]],"jazz"],
 ]
 const PLACE := Vector3(-.44,1.992,6.455) # On top of the instrument case, to the driver's right.
 const LOUDNESS := -7.0
@@ -96,9 +97,13 @@ func on() -> bool:
 func title() -> String:
     return STATIONS[station][2][track][1] if on() else ""
 
-## To the next station; past the last one the set switches off.
+func available(which: int) -> bool:
+    return STATIONS[which].size()<4 or game.shop.owns(STATIONS[which][3])
+
+## To the next station, passing over what has not been bought; past the last one the set switches off.
 func next() -> void:
     station += 1
+    while station<STATIONS.size() and not available(station): station += 1
     music.stop()
     if station>=STATIONS.size():
         station = -1
@@ -182,4 +187,4 @@ func show_dial() -> void:
     dial.emission = Color("#f0a848")
     dial.emission_energy_multiplier = .85
     digits.text = STATIONS[station][1] if on() else ""
-    needle.position.x = .063+(-.036+station*.036 if on() else -.05)
+    needle.position.x = .063+(remap(float(STATIONS[station][1]),90.0,107.0,-.05,.05) if on() else -.05)

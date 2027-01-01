@@ -186,8 +186,6 @@ func _ready() -> void:
     vehicle.add_child(model)
     var glass: StandardMaterial3D
     for mesh in model.find_children("*","MeshInstance3D",true,false):
-        var tag := str(mesh.name).to_lower()
-        if tag=="route": mesh.hide()
         if mesh.mesh.get_surface_count()>0:
             var original: Material = mesh.get_active_material(0)
             if original is StandardMaterial3D and original.resource_name.begins_with("Window glass"):
@@ -196,15 +194,10 @@ func _ready() -> void:
                     glass.albedo_color.a = .095
                 mesh.set_surface_override_material(0,glass)
                 mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        if tag.begins_with("driver console") or tag.begins_with("instrument fascia") or tag.begins_with("dial ") or tag.begins_with("controller ") or tag.begins_with("brake wheel") or tag.begins_with("driver stool") or tag.begins_with("wiper"):
-            mesh.hide()
-        var p := vehicle.to_local(mesh.global_position)
-        if p.x > 1.1 and (tag.begins_with("folding door lower leaf") or tag.begins_with("door kick plate") or tag.begins_with("door hinge") or tag.begins_with("window jamb") or tag.begins_with("window rail") or tag.begins_with("side pane")):
-            for z: float in EXIT_DOORS:
-                if absf(p.z-z)<.48:
-                    doors.append(mesh)
-                    home.append(mesh.position)
-                    break
+    # Two leaves to each door, put together by assets/import/pack_vehicle.gd.
+    for leaf: Node3D in model.find_children("DOOR_*","Node3D",true,false):
+        doors.append(leaf)
+        home.append(leaf.position)
     var destination := Label3D.new()
     destination.text = "1  ВОКЗАЛ"
     destination.font_size = 55

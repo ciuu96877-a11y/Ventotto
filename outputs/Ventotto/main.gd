@@ -351,6 +351,7 @@ func sound(name: String) -> void:
 
 func begin_run() -> void:
     if driving: return
+    roster.first_leg = 2 if preferences.tutorial else 1 # The guide has the first leg to itself.
     roster.deal()
     # Every shift has its own weather, and it keeps changing along the route.
     rain_target = randf_range(.65,1.) if randf()<.35 else 0.
@@ -881,16 +882,16 @@ func walk_to(p: Node3D,to: Vector3,dt: float,pace := 1.30) -> bool:
     play(p,"Walk")
     return false
 
-## Someone who is not on the tram or at the stop now and is not due at the next few stops.
+## Someone who is not on the tram or at the stop now and is not due here or at the next stop.
+## Those with a part of their own in this shift are seen only in it.
 func spare_cast() -> int:
     var busy := {}
     for p in onboard+queued+outgoing+transit:
         if is_instance_valid(p): busy[p.get_meta("cast_index",-1)] = true
-    for index in roster.due(next_stop,next_stop+4): busy[index] = true
-    for n in CAST.size():
-        var index := (n*7+next_stop*5+stop_order*3)%CAST.size()
-        if not busy.has(index): return index
-    return -1
+    for index in roster.due(next_stop,next_stop+2): busy[index] = true
+    for slot: int in roster.roles: busy[roster.order[slot]] = true
+    var spare := range(CAST.size()).filter(func(index: int) -> bool: return not busy.has(index))
+    return -1 if spare.is_empty() else spare.pick_random()
 
 func stage_people() -> void:
     if next_stop>=Route.STOPS.size() or absf(distance_to_stop())>115.: return
@@ -936,10 +937,9 @@ func stage_people() -> void:
             grandfather = p
             grandfather_exit = next_stop+1
             p.name = "Дідусь"
-            p.set_meta("destination",mini(Route.STOPS.size()-1,next_stop+2))
         next_spawn += 1
     else:
-        p.set_meta("destination",mini(Route.STOPS.size()-1,next_stop+1+(index+order)%4))
+        p.set_meta("destination",mini(roster.free_until(index,next_stop),next_stop+1+(index+order)%4))
         life.restyle(p,index+order)
     queued.append(p)
 
@@ -1106,7 +1106,8 @@ func use_door(door: int,dt: float) -> void:
                 achievements.unlock("grandpa")
         return
     for q in outgoing:
-        if door_out(q)!=door: continue
+        # Nobody walks off in the middle of talking to the driver.
+        if door_out(q)!=door or (encounters.interacting and q.get_meta("encounter_busy",false)): continue
         outgoing.erase(q)
         onboard.erase(q)
         q.set_meta("boarding",false)

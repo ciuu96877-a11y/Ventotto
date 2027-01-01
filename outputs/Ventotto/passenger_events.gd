@@ -248,6 +248,10 @@ func choose(option: int) -> void:
             leave()
             set_actor_animation(true)
             game.life.send_home(actor)
+            if game.next_stop<game.Route.STOPS.size()-1:
+                # She rides on for at least one more leg to see the promise kept.
+                actor.set_meta("destination",maxi(actor.get_meta("destination",0),game.next_stop+1))
+                game.outgoing.erase(actor)
         elif option==1:finish("Ви перепросили й допомогли влаштуватися зручніше.",3,0)
         elif option==2:finish("Бабуся пообіцяла поскаржитися в депо.",-10,-20)
         else:leave();phase="waiting"
@@ -396,8 +400,10 @@ func tick(dt: float) -> void:
     stamina=minf(100.0,stamina+dt*13.0)
     attack_cooldown=maxf(0.0,attack_cooldown-dt)
     if phase=="idle":
-        for which:String in ["drunk","fare","grandma"]:
-            if encountered.has(which) or game.next_stop<game.roster.calls.get(which,99) or game.distance<22.0:continue
+        # A scene begins once the tram is well away from the stop, not while the doors are still closing.
+        var away:float=game.distance-game.Route.STOPS[game.next_stop-1] if game.next_stop>0 else 0.0
+        for which:String in game.roster.calls:
+            if encountered.has(which) or game.next_stop<game.roster.calls[which] or away<20.0:continue
             var p:=find_person("grandmother" if which=="grandma" else which)
             if p!=null:
                 start_event(which,p)
@@ -438,6 +444,7 @@ func tick(dt: float) -> void:
             else:rough_seconds+=dt
         if smooth_seconds>=20.0:game.achievements.unlock("promise");finish("Бабуся задоволена: «От тепер добре!» Чайові +10 грн.",8,10)
         elif rough_seconds>=3.5:finish("Обіцянку порушено. Бабуся написала скаргу.",-6,0)
+        elif not is_instance_valid(actor) or not game.onboard.has(actor):phase="idle";actor=null
     elif phase=="result":
         result_time-=dt
         if result_time<=0.0 and not interacting:phase="idle";actor=null

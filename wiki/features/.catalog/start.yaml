@@ -9,7 +9,7 @@ features:
   - name: Крамниця
     page: features/start/shop.md
     links: [README.md, outputs/Ventotto/shop.gd]
-    code: [outputs/Ventotto/shop.gd, outputs/Ventotto/souvenirs.gd, outputs/Ventotto/shift.gd, outputs/Ventotto/radio.gd, outputs/Ventotto/main.gd, art/shop_sounds.py]
+    code: [outputs/Ventotto/shop.gd, outputs/Ventotto/paintwork.gd, outputs/Ventotto/tram.gdshader, outputs/Ventotto/souvenirs.gd, outputs/Ventotto/shift.gd, outputs/Ventotto/radio.gd, outputs/Ventotto/main.gd, art/shop_sounds.py]
     tests: []
   - name: Пауза
     page: features/start/pause.md
@@ -19,7 +19,7 @@ features:
   - name: Налаштування
     page: features/start/settings.md
     links: [README.md]
-    code: [outputs/Ventotto/preferences.gd, outputs/Ventotto/main.gd, outputs/Ventotto/npc_life.gd, outputs/Ventotto/tutorial.gd]
+    code: [outputs/Ventotto/preferences.gd, outputs/Ventotto/main.gd, outputs/Ventotto/npc_life.gd, outputs/Ventotto/tutorial.gd, outputs/Ventotto/mirror.gd]
     tests: []
   - name: Навчання в першому рейсі
     page: features/start/tutorial.md

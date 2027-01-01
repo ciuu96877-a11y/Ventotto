@@ -1,6 +1,7 @@
 extends SceneTree
 ## Saves the finished city as outputs/Ventotto/web_world.scn. The browser build loads it instead of building it.
-## Run after every change to route.gd, street_kit.gd, street_kit.gdshader or the .glb files of the street:
+## Run after every change to route.gd, street_kit.gd, street_tree.gd or the .glb files of the street. Shaders are
+## referred to by name, so a change in their text alone does not need it:
 ##   godot --path outputs/Ventotto --script <full path to this file>
 ## A window opens for a moment. With --headless the batches would be saved empty.
 

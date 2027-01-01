@@ -29,7 +29,7 @@ features:
   - name: Фара, двірник і дзвінок
     page: features/driving/lights-wiper-bell.md
     links: [README.md]
-    code: [outputs/Ventotto/main.gd, outputs/Ventotto/cab.gd, outputs/Ventotto/weather.gd, outputs/Ventotto/shop.gd]
+    code: [outputs/Ventotto/main.gd, outputs/Ventotto/cab.gd, outputs/Ventotto/weather.gd, outputs/Ventotto/shop.gd, outputs/Ventotto/preferences.gd, outputs/Ventotto/headlight.gdshaderinc]
     tests: []
   - name: Встати й ходити
     page: features/driving/standing.md

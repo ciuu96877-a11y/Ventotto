@@ -4,7 +4,7 @@ features:
   - name: Вид з кабіни і ззовні
     page: features/screen/cameras.md
     links: [README.md]
-    code: [outputs/Ventotto/main.gd, outputs/Ventotto/driver.gd, outputs/Ventotto/track_collision.gd]
+    code: [outputs/Ventotto/main.gd, outputs/Ventotto/driver.gd, outputs/Ventotto/track_collision.gd, outputs/Ventotto/paintwork.gd, outputs/Ventotto/tram.gdshader]
     tests: []
   - name: Панелі на екрані
     page: features/screen/hud.md

@@ -22,4 +22,4 @@
 
 ## Базовий коміт
 
-Вікі написана за кодом коміту `f741823` (Merge the report and the way on after a crash).
+Вікі написана за кодом коміту `091929a` (Prepare the picture again when the quality changes).

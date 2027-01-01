@@ -29,10 +29,10 @@ features:
   - name: Місто навколо
     page: features/route/city.md
     links: [README.md]
-    code: [outputs/Ventotto/route.gd, outputs/Ventotto/street_kit.gd, outputs/Ventotto/street_kit.gdshader, outputs/Ventotto/main.gd, outputs/Ventotto/npc_life.gd, outputs/Ventotto/preferences.gd, outputs/Ventotto/track_collision.gd, outputs/Ventotto/assets/street_kit.glb.import, outputs/Ventotto/assets/lviv_landmarks.glb.import]
+    code: [outputs/Ventotto/route.gd, outputs/Ventotto/street_kit.gd, outputs/Ventotto/street_kit.gdshader, outputs/Ventotto/street_tree.gd, outputs/Ventotto/street.gdshader, outputs/Ventotto/street_light.gdshaderinc, outputs/Ventotto/sky.gdshader, outputs/Ventotto/halo.gdshader, outputs/Ventotto/main.gd, outputs/Ventotto/npc_life.gd, outputs/Ventotto/preferences.gd, outputs/Ventotto/track_collision.gd, outputs/Ventotto/assets/surfaces, art/street_textures.py, outputs/Ventotto/assets/street_kit.glb.import, outputs/Ventotto/assets/lviv_landmarks.glb.import]
     tests: []
   - name: Погода, дощ і калюжі
     page: features/route/rain.md
     links: [README.md, outputs/Ventotto/display.gd]
-    code: [outputs/Ventotto/weather.gd, outputs/Ventotto/route.gd, outputs/Ventotto/main.gd, outputs/Ventotto/rail_dynamics.gd, outputs/Ventotto/display.gd, outputs/Ventotto/rain_world.gdshader, outputs/Ventotto/rain_glass.gdshaderinc, outputs/Ventotto/rain_glass.gdshader, outputs/Ventotto/rain_glass_web.gdshader, outputs/Ventotto/rain_splash.gdshader, outputs/Ventotto/wet_road.gdshader]
+    code: [outputs/Ventotto/weather.gd, outputs/Ventotto/route.gd, outputs/Ventotto/main.gd, outputs/Ventotto/rail_dynamics.gd, outputs/Ventotto/display.gd, outputs/Ventotto/rain_world.gdshader, outputs/Ventotto/rain_glass.gdshaderinc, outputs/Ventotto/rain_glass.gdshader, outputs/Ventotto/rain_glass_web.gdshader, outputs/Ventotto/rain_splash.gdshader, outputs/Ventotto/mirror.gd, outputs/Ventotto/mirror_smear.gdshader, outputs/Ventotto/street.gdshader, outputs/Ventotto/street_light.gdshaderinc, outputs/Ventotto/sky.gdshader, outputs/Ventotto/halo.gdshader, outputs/Ventotto/tram.gdshader, outputs/Ventotto/cab.gd]
     tests: []

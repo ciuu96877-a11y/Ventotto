@@ -488,10 +488,7 @@ func adopt(person: Node3D) -> void:
         if player.has_animation(clip): complete(player.get_animation(clip),sk)
     if not libraries.has(index):
         libraries[index] = {LIB:AnimationLibrary.new(),"sit":AnimationLibrary.new()}
-        var female := false
-        for mesh in person.find_children("*","MeshInstance3D",true,false):
-            if "female" in str(mesh.name).to_lower(): female = true
-        women[index] = female
+        women[index] = person.get_child(0).get_meta("female",false) # Noted by assets/import/pack_people.gd.
     for name: String in libraries[index]:
         if not player.has_animation_library(name): player.add_animation_library(name,libraries[index][name])
     player.playback_default_blend_time = .3
@@ -507,13 +504,7 @@ func adopt(person: Node3D) -> void:
     person.set_meta("life_sway",.8+float(index*5%7)*.07)
     person.set_meta("life_next",clock+randf_range(1.5,9.0))
     still(person)
-    var casters: Array[MeshInstance3D] = []
-    for mesh: MeshInstance3D in person.find_children("*","MeshInstance3D",true,false):
-        var part := str(mesh.name).to_lower()
-        # Lashes, brows and eyes are too small to matter in the shadow passes.
-        if "eyebrow" in part or "eyelash" in part or "low-poly" in part: mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        else: casters.append(mesh)
-    person.set_meta("life_casters",casters)
+    person.set_meta("life_body",sk.get_node("Body"))
     # A soft patch of shade under the feet keeps people grounded on overcast days and indoors.
     if blob==null:
         var fade := Gradient.new()
@@ -543,32 +534,22 @@ func adopt(person: Node3D) -> void:
 ## Far-off pedestrians keep only the soft patch under their feet; full shadows are for those nearby.
 func shade(person: Node3D,on: bool) -> void:
     person.set_meta("life_shaded",on)
-    for mesh: MeshInstance3D in person.get_meta("life_casters",[]):
-        mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-## In the browser, people seen only from a distance go without lashes and brows.
-func simplify(person: Node3D) -> void:
-    if not OS.has_feature("web"): return
-    for mesh: MeshInstance3D in person.find_children("*","MeshInstance3D",true,false):
-        var part := str(mesh.name).to_lower()
-        if "eyebrow" in part or "eyelash" in part: mesh.hide()
+    if not person.has_meta("life_body"): return
+    var body: MeshInstance3D = person.get_meta("life_body")
+    body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Recolours the clothes so repeated models on a busy street do not look like twins.
 func restyle(person: Node3D,variant: int) -> void:
     var tone: Color = TONES[posmod(variant,TONES.size())]
-    if tone==Color.WHITE: return
-    var index: int = person.get_meta("cast_index",-1)
-    for mesh: MeshInstance3D in person.find_children("*","MeshInstance3D",true,false):
-        if not "suit" in str(mesh.name).to_lower() or mesh.mesh==null: continue
-        for surface in mesh.mesh.get_surface_count():
-            var key := "%d/%s/%d/%d" % [index,mesh.name,surface,posmod(variant,TONES.size())]
-            if not outfits.has(key):
-                var cloth := mesh.get_active_material(surface)
-                if not cloth is StandardMaterial3D: continue
-                var dyed := cloth.duplicate() as StandardMaterial3D
-                dyed.albedo_color = dyed.albedo_color*tone
-                outfits[key] = dyed
-            mesh.set_surface_override_material(surface,outfits[key])
+    if tone==Color.WHITE or not person.has_meta("life_body"): return
+    var body: MeshInstance3D = person.get_meta("life_body")
+    var key := "%d/%d" % [person.get_meta("cast_index",-1),posmod(variant,TONES.size())]
+    if not outfits.has(key):
+        # The first surface holds the clothes; its shader dyes only them.
+        var dyed := body.mesh.surface_get_material(0).duplicate() as ShaderMaterial
+        dyed.set_shader_parameter("dye",tone)
+        outfits[key] = dyed
+    body.set_surface_override_material(0,outfits[key])
 
 ## The relaxed finger pose of a rig: bone index -> rotation.
 func calm(sk: Skeleton3D) -> Dictionary:

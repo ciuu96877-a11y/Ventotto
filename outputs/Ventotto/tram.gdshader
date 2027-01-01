@@ -55,10 +55,17 @@ void fragment() {
         rough = .62+.25*dust;
         metal = .25;
         open = mix(.55,1.0,smoothstep(.2,1.2,at.y));
-    } else if (!outside) { // Inside: the same paint, only touched by many hands.
-        body *= (.93+.10*broad.g)*mix(1.0,.86,smoothstep(.55,.75,w.g)*smoothstep(2.1,1.2,at.y));
-        rough = .5;
-        slope *= .5;
+    } else if (!outside) { // Inside: yellowed by smoke and lamps, rubbed by shoulders, here and there chipped by a bag.
+        float smoke = smoothstep(1.2,2.9,at.y)*.55+smoothstep(.35,.70,broad.b)*.45;
+        body *= mix(vec3(1.0),vec3(.90,.82,.66),smoke*.75)*(.88+.18*broad.g);
+        if (!flat_) body *= 1.0-.13*smoothstep(.52,.74,texture(grain,vec2(uv.x*1.3,uv.y*.11)).g)*smoothstep(.38,.60,broad.a); // Damp has run down from the windows.
+        float rubbed = smoothstep(.50,.0,abs(at.y-1.45))*smoothstep(.35,.60,fine.g*.5+broad.r*.5);
+        body *= 1.0-.16*rubbed;
+        float chip = smoothstep(.812,.832,w.r*.70+broad.r*.30+.05*smoothstep(1.25,.95,at.y));
+        body = mix(body,vec3(.27,.215,.155),chip*.8);
+        rough = mix(.42+.20*broad.b,.34,rubbed);
+        slope *= .07;
+        open = mix(.70,1.0,smoothstep(0.0,.20,1.19-abs(at.x)+max(2.72-at.y,0.0)*.35)); // The corners under the ceiling.
     } else if (part==ROOF) { // Painted canvas, sewn from strips.
         float stitch = abs(fract(at.z/1.45)-.5)*1.45;
         float dust = smoothstep(.30,.75,broad.b*.55+fine.r*.45);

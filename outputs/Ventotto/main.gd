@@ -969,7 +969,6 @@ func spawn_walker(slot: int,s: float) -> Node3D:
     var p := make_person((slot*7+walker_serial*5+3)%CAST.size(),line.position_at(x,.178,s))
     if p==null: return null
     life.restyle(p,walker_serial)
-    life.simplify(p)
     var speed := .95+fposmod(slot*.37+walker_serial*.21,1.)*.6
     p.set_meta("lateral",x)
     p.set_meta("s",s)
@@ -1031,7 +1030,6 @@ func walk_city(dt: float) -> void:
             for k in 2:
                 both[k].set_meta("stander",pair)
                 life.restyle(both[k],pair*2+k+1)
-                life.simplify(both[k])
             chatters.append_array(both)
             place_chatters(pair,distance+24.+pair*41.)
         else:

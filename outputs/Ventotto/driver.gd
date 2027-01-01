@@ -5,7 +5,9 @@ var hand_rig := {}
 var body: Node3D
 var head_id := -1
 var exterior := false
-var body_meshes: Array[Dictionary] = []
+var figure: MeshInstance3D
+var whole: Mesh
+var headless: Mesh
 var rest_rotations: Array[Quaternion] = []
 var hands := {"l":{"control":"","hold":0.0,"blend":0.0},"r":{"control":"","hold":0.0,"blend":0.0}}
 var standing := false
@@ -49,9 +51,9 @@ func setup() -> void:
                 if id >= 0: skeleton.set_bone_pose_rotation(id, rest_rotations[id])
     # A separate neckless mesh prevents seeing one's own face from inside the head.
     # Skinning and the complete exterior model are retained, without shrinking bones.
-    for node: MeshInstance3D in body.find_children("*","MeshInstance3D",true,false):
-        var original: Mesh = node.mesh
-        body_meshes.append({"node":node,"original":original,"cut":trimmed(original,1.35 if str(node.name)=="Luca Skin" else 1.47)})
+    figure = skeleton.get_node("Body")
+    whole = figure.mesh
+    headless = trimmed(whole)
     # Looking straight down, the open collar would show the inside of the body; close it.
     var neck := BoneAttachment3D.new()
     skeleton.add_child(neck)
@@ -73,14 +75,17 @@ func setup() -> void:
     collar.position = Vector3(0,-.05,0)
     set_exterior(false)
 
-func trimmed(original: Mesh,limit: float) -> ArrayMesh:
+func trimmed(original: Mesh) -> ArrayMesh:
     var cut := ArrayMesh.new()
     for surface in original.get_surface_count():
         var arrays := original.surface_get_arrays(surface)
         var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+        var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
         var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
         var kept := PackedInt32Array()
         for triangle in range(0,indices.size(),3):
+            # Green marks the skin, which goes lower than the collar around it.
+            var limit := 1.35 if colors[indices[triangle]].g>.5 else 1.47
             if vertices[indices[triangle]].y < limit and vertices[indices[triangle+1]].y < limit and vertices[indices[triangle+2]].y < limit:
                 kept.append_array(indices.slice(triangle,triangle+3))
         if kept.is_empty(): continue
@@ -93,9 +98,7 @@ func set_exterior(value: bool) -> void:
     exterior = value
     if skeleton == null: return
     collar.visible = not value
-    for part in body_meshes:
-        part.node.visible=value or part.cut.get_surface_count()>0
-        part.node.mesh=part.original if value else part.cut
+    figure.mesh = whole if value else headless
 
 func aim_bone(id: int, child_id: int, target: Vector3) -> void:
     var pose := skeleton.get_bone_global_pose(id)

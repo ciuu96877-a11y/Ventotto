@@ -22,4 +22,4 @@
 
 ## Базовий коміт
 
-Вікі написана за кодом коміту `bf69e8a` (Add a cab radio, front-door exits and an easy way back to the seat).
+Вікі написана за кодом коміту `f741823` (Merge the report and the way on after a crash).

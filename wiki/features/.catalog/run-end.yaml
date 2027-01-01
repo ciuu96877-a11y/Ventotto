@@ -4,10 +4,20 @@ features:
   - name: Завершення рейсу
     page: features/run-end/finish.md
     links: []
-    code: [outputs/Ventotto/main.gd, outputs/Ventotto/display.gd, outputs/Ventotto/passenger_events.gd, outputs/Ventotto/achievements.gd]
+    code: [outputs/Ventotto/main.gd, outputs/Ventotto/shift.gd, outputs/Ventotto/display.gd]
+    tests: []
+  - name: Підсумок рейсу
+    page: features/run-end/report.md
+    links: [README.md]
+    code: [outputs/Ventotto/shift.gd, outputs/Ventotto/timetable.gd, outputs/Ventotto/achievements.gd, outputs/Ventotto/main.gd]
     tests: []
   - name: Сходження з рейок
     page: features/run-end/derailment.md
     links: [README.md, outputs/Ventotto/rail_dynamics.gd, outputs/Ventotto/crash_body.gd]
-    code: [outputs/Ventotto/rail_dynamics.gd, outputs/Ventotto/crash_body.gd, outputs/Ventotto/track_collision.gd, outputs/Ventotto/main.gd, outputs/Ventotto/display.gd, outputs/Ventotto/achievements.gd]
+    code: [outputs/Ventotto/rail_dynamics.gd, outputs/Ventotto/crash_body.gd, outputs/Ventotto/track_collision.gd, outputs/Ventotto/main.gd, outputs/Ventotto/shift.gd, outputs/Ventotto/display.gd]
+    tests: []
+  - name: Продовження після аварії
+    page: features/run-end/continue.md
+    links: [README.md]
+    code: [outputs/Ventotto/shift.gd, outputs/Ventotto/main.gd, outputs/Ventotto/passenger_events.gd, outputs/Ventotto/roster.gd, outputs/Ventotto/timetable.gd, outputs/Ventotto/achievements.gd]
     tests: []

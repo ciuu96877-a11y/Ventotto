@@ -1,8 +1,8 @@
 extends Node3D
 
 const STEP := 2.0
-const KIT = preload("res://assets/street_kit.glb")
-const LANDMARKS = preload("res://assets/lviv_landmarks.glb")
+const StreetKit = preload("res://street_kit.gd")
+const SECTION := 85.0 # Whatever stands within this length of the route is drawn together.
 const LENGTH := 12200.0
 const START := -100.0
 const END := 12370.0
@@ -30,10 +30,7 @@ const RAILBED := Color("#6a6761")
 
 @export_storage var collision_boxes: Array[Transform3D] = []
 @export_storage var coords := PackedVector3Array()
-var groups := {}
-var finishes := {}
-var kit_meshes := {}
-var kit_instances := {}
+var batches := {} # "mesh|section" -> [transforms, colours], waiting for flush().
 var rng := RandomNumberGenerator.new()
 @export_storage var weather_environment: Environment
 @export_storage var daylight: DirectionalLight3D
@@ -102,55 +99,76 @@ func speed_limit(s: float) -> int:
     return SPEEDS[section(s)]
 
 func place(x: float,y: float,s: float,dim: Vector3,color: Color,kind: StringName = &"paint",yaw := 0.) -> void:
-    var key := "%d|%s|%s" % [floori(s/85.0), color.to_html(),kind]
-    if not groups.has(key):
-        groups[key] = []
-        finishes[key] = [color,kind]
-    var basis := Basis(Vector3.UP,heading(s)+yaw).scaled_local(dim)
-    var placed := Transform3D(basis,position_at(x,y,s))
-    groups[key].append(placed)
+    var placed := Transform3D(Basis(Vector3.UP,heading(s)+yaw).scaled_local(dim),position_at(x,y,s))
+    add(kind,s,placed,color)
     if (dim.y >= 4.0 and dim.x >= 3.0 and dim.z >= 3.0) or (dim.y >= 2.0 and dim.x < 0.2 and dim.z < 0.2) or (dim.y >= 0.2 and dim.y <= 0.35 and dim.z >= 6.0):
         collision_boxes.append(placed)
 
-func flush_geometry() -> void:
-    var materials := {}
-    for key in groups:
-        var spec: Array = finishes[key]
-        var col: Color = spec[0]
-        var kind: StringName = spec[1]
-        var mat_key := "%s%s" % [col.to_html(),kind]
-        if not materials.has(mat_key):
-            var material := StandardMaterial3D.new()
-            material.albedo_color = col
-            material.roughness = .89
-            if kind==&"road" or kind==&"wall" or kind==&"paving":
-                material.albedo_texture = load("res://assets/scenery/%s.jpg" % kind)
-                if kind==&"road" or kind==&"paving": wet_materials.append(material)
-                material.uv1_triplanar = true
-                material.uv1_world_triplanar = true
-                material.uv1_scale = Vector3.ONE * (1.6 if kind==&"wall" else .48)
-                material.uv1_triplanar_sharpness = 5.0
-            elif kind==&"rail":
-                material.metallic = .60
-                material.roughness = .31
-            var mesh := BoxMesh.new()
-            mesh.size = Vector3.ONE
-            mesh.material = material
-            materials[mat_key] = mesh
-        var transforms: Array = groups[key]
+func add(mesh: String,s: float,placed: Transform3D,color := Color.WHITE) -> void:
+    var key := "%s|%d" % [mesh,floori(s/SECTION)]
+    if not batches.has(key): batches[key] = [[],[]]
+    batches[key][0].append(placed)
+    batches[key][1].append(color)
+
+## One node for every mesh and section, in the middle of its instances.
+func flush() -> void:
+    var kit := StreetKit.new()
+    var pieces: Dictionary = kit.meshes
+    var plain := {"crown":crown(kit.material)}
+    for kind in ["paint","wall","rail","road","paving"]: plain[kind] = finish(kind)
+    for key: String in batches:
+        var name := key.get_slice("|",0)
+        if not plain.has(name) and not pieces.has(name):
+            push_error("Missing Blender street module " + name)
+            continue
+        var transforms: Array = batches[key][0]
+        var middle := Vector3.ZERO
+        for placed: Transform3D in transforms: middle += placed.origin/transforms.size()
         var batch := MultiMesh.new()
         batch.transform_format = MultiMesh.TRANSFORM_3D
-        batch.mesh = materials[mat_key]
+        batch.use_colors = plain.has(name)
+        batch.mesh = plain.get(name,pieces.get(name))
         batch.instance_count = transforms.size()
         for i in transforms.size():
-            batch.set_instance_transform(i,transforms[i])
-        var rendered := MultiMeshInstance3D.new()
-        rendered.multimesh = batch
-        rendered.visibility_range_end = 250.0
-        rendered.visibility_range_end_margin = 14.0
-        add_child(rendered)
-    groups.clear()
-    finishes.clear()
+            batch.set_instance_transform(i,transforms[i].translated(-middle))
+            if batch.use_colors: batch.set_instance_color(i,batches[key][1][i])
+        var node := MultiMeshInstance3D.new()
+        node.multimesh = batch
+        node.position = middle
+        var box := batch.mesh is BoxMesh
+        node.visibility_range_end = 250. if box else 195.
+        node.visibility_range_end_margin = 14. if box else 10.
+        add_child(node)
+    batches.clear()
+
+func finish(kind: String) -> Mesh:
+    var material := StandardMaterial3D.new()
+    material.vertex_color_use_as_albedo = true
+    material.vertex_color_is_srgb = true
+    material.roughness = .89
+    if kind in ["road","wall","paving"]:
+        material.albedo_texture = load("res://assets/scenery/%s.jpg" % kind)
+        if kind!="wall": wet_materials.append(material)
+        material.uv1_triplanar = true
+        material.uv1_world_triplanar = true
+        material.uv1_scale = Vector3.ONE * (1.6 if kind=="wall" else .48)
+        material.uv1_triplanar_sharpness = 5.0
+    elif kind=="rail":
+        material.metallic = .60
+        material.roughness = .31
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
+    mesh.material = material
+    return mesh
+
+func crown(material: Material) -> Mesh:
+    var mesh := SphereMesh.new()
+    mesh.radial_segments = 8
+    mesh.rings = 4
+    mesh.radius = 1.
+    mesh.height = 2.
+    mesh.material = material
+    return mesh
 
 func label_at(label: String,x: float,y: float,s: float,rotation_local: float,pixels: float,ink: Color) -> void:
     var node := Label3D.new()
@@ -160,45 +178,16 @@ func label_at(label: String,x: float,y: float,s: float,rotation_local: float,pix
     node.outline_size = 0
     node.modulate = ink
     node.double_sided = false
+    node.visibility_range_end = 120. # The letters are smaller than a pixel by then.
     add_child(node)
     node.position = position_at(x,y,s)
     node.rotation.y = heading(s)+rotation_local
 
-func load_kit() -> void:
-    for packed: PackedScene in [KIT,LANDMARKS]:
-        var source := packed.instantiate()
-        for item in source.find_children("*","MeshInstance3D",true,false):
-            var key := str(item.name)
-            if key.begins_with("KIT_"): kit_meshes[key.trim_prefix("KIT_")] = item.mesh
-        source.free()
-
 func detail(name: String,x: float,y: float,s: float,yaw: float) -> void:
-    var key := "%s|%d" % [name,floori(s/85.)]
-    if not kit_instances.has(key): kit_instances[key] = []
-    kit_instances[key].append(Transform3D(Basis(Vector3.UP,heading(s)+yaw),position_at(x,y,s)))
-
-func flush_details() -> void:
-    for key in kit_instances:
-        var name: String = key.get_slice("|",0)
-        if not kit_meshes.has(name):
-            push_error("Missing Blender street module " + name)
-            continue
-        var instances: Array = kit_instances[key]
-        var batch := MultiMesh.new()
-        batch.transform_format = MultiMesh.TRANSFORM_3D
-        batch.mesh = kit_meshes[name]
-        batch.instance_count = instances.size()
-        for i in instances.size(): batch.set_instance_transform(i,instances[i])
-        var model := MultiMeshInstance3D.new()
-        model.multimesh = batch
-        model.visibility_range_end = 195.
-        model.visibility_range_end_margin = 10.
-        add_child(model)
-    kit_instances.clear()
+    add(name,s,Transform3D(Basis(Vector3.UP,heading(s)+yaw),position_at(x,y,s)))
 
 func setup() -> void:
     rng.seed = 1928
-    load_kit()
     coords.append(Vector3(0,0,START))
     for i in range(1,roundi((END-START)/STEP)+1):
         var a := heading(START+(i-.5)*STEP)
@@ -307,8 +296,7 @@ func setup() -> void:
                 place(side*3.92,.57,z,Vector3(.10,1.08,.18),Color("#8d552e"))
                 place(side*3.91,.72,z,Vector3(.14,.11,2.95),Color("#bf8e48"))
 
-    flush_geometry()
-    flush_details()
+    flush()
     update_crossings(0.,0.)
 
 func junction_near(s: float,radius: float) -> int:
@@ -438,20 +426,8 @@ func building(side: int,s: float,district: int) -> void:
 func street_tree(x: float,s: float) -> void:
     place(x,1.37,s,Vector3(.22,2.65,.22),Color("#74604b"))
     for j in range(5):
-        var tree := MeshInstance3D.new()
-        var crown := SphereMesh.new()
-        crown.radial_segments = 8
-        crown.rings = 4
-        crown.radius = .70 + j*.13
-        crown.height = 1.35+j*.12
-        var m := StandardMaterial3D.new()
-        m.albedo_color = Color("#626e4e").lightened(.032*j)
-        m.roughness = 1
-        crown.material = m
-        tree.mesh = crown
-        tree.visibility_range_end = 145
-        add_child(tree)
-        tree.position = position_at(x+sin(j*2.4)*.55,2.8+j*.22,s+cos(j*2.4)*.56)
+        var size := Vector3(.70+j*.13,.675+j*.06,.70+j*.13)
+        add("crown",s,Transform3D(Basis.from_scale(size),position_at(x+sin(j*2.4)*.55,2.8+j*.22,s+cos(j*2.4)*.56)),Color("#626e4e").lightened(.032*j))
 
 func plaza(s: float) -> void:
     place(13.5,.025,s,Vector3(14,.23,18.9),Color("#aaa394"),&"paving")

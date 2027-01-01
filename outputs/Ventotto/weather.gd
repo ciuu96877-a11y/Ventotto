@@ -51,19 +51,14 @@ func setup(tram: Node3D, model: Node3D, cabin: Node3D, line: Node3D) -> void:
     rain_material=rain.multimesh.mesh.material
     splash_material=splashes.multimesh.mesh.material
     var converted := {}
+    for material: StandardMaterial3D in route.wet_materials:
+        var road:=ShaderMaterial.new()
+        road.shader=preload("res://wet_road.gdshader")
+        road.set_shader_parameter("road_texture",material.albedo_texture)
+        converted[material]=road
+        road_materials.append(road)
     for node in route.get_children():
-        if not node is MultiMeshInstance3D: continue
-        var material: Material=node.multimesh.mesh.surface_get_material(0)
-        if not material in route.wet_materials: continue
-        var key:=material.get_instance_id()
-        if not converted.has(key):
-            var road:=ShaderMaterial.new()
-            road.shader=preload("res://wet_road.gdshader")
-            road.set_shader_parameter("road_texture",material.albedo_texture)
-            road.set_shader_parameter("tint",material.albedo_color)
-            converted[key]=road
-            road_materials.append(road)
-        node.material_override=converted[key]
+        if node is MultiMeshInstance3D: node.material_override=converted.get(node.multimesh.mesh.surface_get_material(0))
     wiped_at.resize(STRIPS)
     wiped_at.fill(-1e6)
     strips = ImageTexture.create_from_image(strips_image())

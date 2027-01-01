@@ -2,7 +2,6 @@ shader_type spatial;
 // Road and paving in the rain: a damp sheen everywhere, and puddles that collect in the
 // low spots, grow while it rains and mirror the sky.
 uniform sampler2D road_texture : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec4 tint : source_color = vec4(.32,.33,.33,1.0);
 uniform float wetness = 0.0; // Damp surface, 0..1.
 uniform float puddles = 0.0; // Standing water level, 0..1.
 uniform float rain = 0.0; // Falling now: drives the ripples.
@@ -19,7 +18,7 @@ void fragment(){
     float water=1.0-smoothstep(fill-.03,fill+.012,height);
     float rim=(1.0-smoothstep(fill,fill+.13,height))*puddles;
     float damp=max(wetness,rim);
-    vec3 road=texture(road_texture,p*.48).rgb*tint.rgb;
+    vec3 road=texture(road_texture,p*.48).rgb*COLOR.rgb; // Every slab has its own colour.
     ALBEDO=road*mix(1.0,.60,damp)*mix(1.0,.42,water);
     ROUGHNESS=mix(mix(.89,.46,damp),.035,water);
     SPECULAR=mix(mix(.35,.5,damp),.75,water);

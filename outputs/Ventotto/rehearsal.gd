@@ -9,10 +9,16 @@ var game: Node3D
 
 func setup(owner_game: Node3D) -> void:
     game = owner_game
-    set_process(not played and DisplayServer.get_name()!="headless")
+    set_process(not played)
 
 func _process(_dt: float) -> void:
     set_process(false)
+    play()
+
+## The settings ask for it too: another quality level needs other versions of the shaders, and one stop in the menu is
+## better than many on the way.
+func play() -> void:
+    if DisplayServer.get_name()=="headless": return
     played = true
     var before := get_viewport().get_camera_3d()
     var eye := Camera3D.new()

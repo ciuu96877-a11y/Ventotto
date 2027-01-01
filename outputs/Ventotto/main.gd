@@ -122,6 +122,7 @@ var feel: Node
 var shop: Node
 var mirror: Node
 var paintwork: Node
+var rehearsal: Node
 var crash_still_time := 0.0
 var rain_loop: AudioStreamPlayer
 var clock := 0.
@@ -306,7 +307,7 @@ func _ready() -> void:
     update_view()
     if OS.has_feature("web"): print("WEB_INIT: ready")
     transit.resize(EXIT_DOORS.size())
-    var rehearsal := Rehearsal.new()
+    rehearsal = Rehearsal.new()
     add_child(rehearsal)
     rehearsal.setup(self)
     if restart_now:

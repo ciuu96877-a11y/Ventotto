@@ -11,6 +11,7 @@ var subtitles:=true
 var tutorial:=true # Show the first-shift guide; it switches itself off once done.
 var panel:PanelContainer
 var tutorial_toggle:CheckButton
+var quality_title:Label
 var dirty_time:=0.0
 
 func setup(owner_game:Node3D) -> void:
@@ -40,13 +41,14 @@ func setup(owner_game:Node3D) -> void:
     slider(content,"Чутливість миші",.3,2.5,sensitivity,"sensitivity")
     slider(content,"Кут огляду",60,95,fov,"fov")
     var graphics:HBoxContainer=game.ui.row(content,10)
-    graphics.add_child(game.ui.text("Якість графіки",15,game.ui.FAINT))
+    quality_title=game.ui.text("Якість графіки",15,game.ui.FAINT)
+    graphics.add_child(quality_title)
     var select:=OptionButton.new()
     for label in ["Низька","Середня","Висока"]:select.add_item(label)
     select.selected=quality
     select.size_flags_horizontal=Control.SIZE_EXPAND_FILL
     graphics.add_child(select)
-    select.item_selected.connect(func(value:int):quality=value;apply();dirty_time=.4)
+    select.item_selected.connect(choose_quality)
     var captions:=CheckButton.new()
     captions.text="Субтитри"
     captions.button_pressed=subtitles
@@ -91,6 +93,16 @@ func slider(parent:Node,caption:String,minimum:float,maximum:float,value:float,p
         apply()
         dirty_time=.4
     )
+
+func choose_quality(value:int) -> void:
+    quality=value
+    dirty_time=.4
+    var web:=OS.has_feature("web")
+    if web:quality_title.text="Готую картинку…" # The browser builds new shaders for the lowest level: some seconds.
+    await get_tree().create_timer(.2 if web else 0.0).timeout # Until the words are on the screen.
+    apply()
+    game.rehearsal.play()
+    quality_title.text="Якість графіки"
 
 func show_settings() -> void:
     opened=true

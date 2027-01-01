@@ -131,7 +131,6 @@ func finish_interior(tram: Node3D) -> void:
                 oak.normal_scale=0.12
                 oak.roughness=0.42
             if m.resource_name.begins_with("Cuio") and upholstery == null: upholstery=m
-        if str(node.name).begins_with("Sedile cucito"): node.hide()
     if oak != null:
         for node: MeshInstance3D in tram.find_children("*","MeshInstance3D",true,false):
             for surface in node.mesh.get_surface_count():

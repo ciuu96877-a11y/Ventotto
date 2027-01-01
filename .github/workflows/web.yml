@@ -51,13 +51,13 @@ jobs:
           unzip -q -j /tmp/templates.tpz templates/web_nothreads_release.zip templates/version.txt -d "$tdir"
           rm /tmp/godot.zip /tmp/templates.tpz
 
-      # Imported resources (.godot/) take a while to build; reuse them between runs.
+      # Imported resources (.godot/) take a while to build; reuse them between runs. Only an exact match:
+      # Godot does not notice a changed import script (assets/import), so an older cache would keep the old meshes.
       - name: Cache imported resources
         uses: actions/cache@v4
         with:
           path: ${{ env.PROJECT_DIR }}/.godot
           key: import-${{ env.GODOT_VERSION }}-${{ hashFiles('outputs/Ventotto/assets/**', 'outputs/Ventotto/**/*.import') }}
-          restore-keys: import-${{ env.GODOT_VERSION }}-
 
       - name: Import project
         run: ~/godot/godot --headless --path "$PROJECT_DIR" --import

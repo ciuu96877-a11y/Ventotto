@@ -373,8 +373,9 @@ func begin_run() -> void:
     update_sky(0.)
     start()
 
-func restart_run() -> void:
-    Shift.carry = {}
+## A new shift, or the same one from the last stop when shift.gd hands over what to keep of it.
+func restart_run(kept := {}) -> void:
+    Shift.carry = kept
     restart_now = true
     get_tree().reload_current_scene()
 
@@ -429,7 +430,6 @@ func check_curve(dt: float) -> void:
         third_arm.add_excluded_object(crash.get_rid())
         crash.freeze = false
         sound("derail")
-        notify("Схід з рейок · R — змінити камеру")
 
 func start() -> void:
     if not driving:
@@ -454,7 +454,7 @@ func pause() -> void:
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _notification(what: int) -> void:
-    if what==NOTIFICATION_APPLICATION_FOCUS_OUT and driving and not paused and not derailed:
+    if what==NOTIFICATION_APPLICATION_FOCUS_OUT and driving and not paused and not derailed and not shift.opened:
         pause()
 
 func toggle_camera() -> void:
@@ -533,12 +533,12 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo: return
-    if encounters!=null and encounters.interacting and event.physical_keycode!=KEY_ESCAPE: return
     var key := (event as InputEventKey).physical_keycode
     if shop.opened:
         if key==KEY_ESCAPE: shop.close_window()
         return
     if shift.opened and shift.key(key): return
+    if encounters!=null and encounters.interacting and key!=KEY_ESCAPE: return
     if preferences.opened:
         if key==KEY_ESCAPE:preferences.close_settings()
         return
@@ -549,7 +549,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
         toggle_camera()
         return
     if derailed:
-        if key==KEY_ENTER: restart_run()
+        if key==KEY_ENTER: shift.interrupt("derailed")
         return
     if key==KEY_ESCAPE:
         if driving and not paused: pause()
@@ -582,7 +582,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
         KEY_N: toggle_stance()
         KEY_TAB: ui.toggle_map()
         KEY_ENTER:
-            if finished: restart_run()
+            if finished: shift.open_report()
 
 ## G (or N) when no passenger is waiting for the driver: stand up, or go back and sit down from anywhere.
 func toggle_stance() -> void:
@@ -1223,10 +1223,10 @@ func _physics_process(dt: float) -> void:
         audio_roll.volume_db = lerpf(-60.0,-23.0,clampf(velocity/12.0,0.0,1.0))
         audio_motor.volume_db = -60.0
         ui.refresh(self)
-        if crash_still_time > 1.4 and derail_time > 3.0 and not ui.failure.visible:
+        if crash_still_time > 1.4 and derail_time > 3.0:
             shift.interrupt("derailed")
         return
-    if driving and not paused:
+    if driving and not paused and shift.ending!="beaten": # After a lost fight the world waits for the choice.
         clock += dt
         line.update_crossings(clock,distance)
         notice_left = maxf(0.,notice_left-dt)

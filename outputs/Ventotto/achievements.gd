@@ -1,6 +1,6 @@
 extends Node
 ## Achievements: each is earned once, kept in career.cfg, announced with a banner,
-## listed in the menu window «Досягнення» and summed up at the end of a shift.
+## listed in the menu window «Досягнення» and in the report of the shift (shift.gd).
 
 const Events = preload("res://passenger_events.gd")
 # id, name, how to earn it.
@@ -44,8 +44,6 @@ var banner_name: Label
 var window: PanelContainer
 var window_title: Label
 var rows := {}
-var summary: PanelContainer
-var summary_list: Label
 
 func setup(owner_game: Node3D) -> void:
     game = owner_game
@@ -86,7 +84,7 @@ func setup(owner_game: Node3D) -> void:
     back.pressed.connect(close_window)
     window.hide()
 
-    # Banner and summary sit above the HUD, the menu and the failure screen alike.
+    # The banner sits above the HUD and the menu alike.
     var overlay := Control.new()
     ui.add_child(overlay)
     overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -101,16 +99,6 @@ func setup(owner_game: Node3D) -> void:
     banner_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     banner_text.add_child(banner_name)
     banner.hide()
-
-    summary = ui.card(overlay,Color("#252d3bf2"))
-    ui.anchor(summary,Control.PRESET_CENTER,-244,132,244,250)
-    var summary_text: VBoxContainer = ui.col(summary,6)
-    summary_text.add_child(ui.text("ЗА РЕЙС",13,ui.AMBER,true))
-    summary_list = ui.text("",15,ui.WHITE,true)
-    summary_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    summary_list.custom_minimum_size.x = 460
-    summary_text.add_child(summary_list)
-    summary.hide()
     refresh_window()
 
 func name_of(id: String) -> String:
@@ -143,10 +131,17 @@ func tick(dt: float) -> void:
     if game.driving and not game.paused:
         watch()
     show_banner(dt)
-    summary.visible = (game.finished and not game.ui.menu.visible) or game.ui.failure.visible
-    if summary.visible:
-        var found := "Нові досягнення: "+", ".join(PackedStringArray(run_new)) if not run_new.is_empty() else "Нових досягнень немає"
-        summary_list.text = found+"\nУсього: %d / %d" % [earned.size(),LIST.size()]
+
+## What this shift has already seen, spoiled and earned: a crash does not make a clean start of it.
+func save() -> Dictionary:
+    return {"used_emergency":used_emergency,"saw_rain":saw_rain,"bells":bells,"hits":hits,"run_new":run_new.duplicate()}
+
+func restore(data: Dictionary) -> void:
+    used_emergency = data.used_emergency
+    saw_rain = data.saw_rain
+    bells = data.bells
+    hits = data.hits
+    run_new.assign(data.run_new)
 
 func watch() -> void:
     if game.emergency: used_emergency = true
@@ -168,6 +163,11 @@ func watch() -> void:
         if hits==0: unlock("clean_hands")
 
 func show_banner(dt: float) -> void:
+    if game.shift.opened: # The report names them all.
+        queue.clear()
+        banner_left = 0.0
+        banner.hide()
+        return
     if banner_left>0.0:
         banner_left -= dt
         if banner_left<=0.0: banner.hide()

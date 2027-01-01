@@ -54,7 +54,6 @@ var action_button: Button
 var shop_slot: VBoxContainer # Between the main button and the row below: the shop puts its button here.
 var menu_row: HBoxContainer # «Налаштування» and «Досягнення», side by side.
 var title_card: PanelContainer
-var failure: Control
 var rain_overlay: ColorRect
 var rain_material: ShaderMaterial
 var run_started := false
@@ -311,24 +310,6 @@ func setup(game: Node) -> void:
     summary.add_child(action_button)
     shop_slot = col(summary,0)
     menu_row = row(summary,10)
-
-    failure = Control.new()
-    add_child(failure)
-    failure.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    var dim := ColorRect.new()
-    dim.color = Color("#161923a9")
-    failure.add_child(dim)
-    dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    var result := card(failure,Color("#252d3bf5"))
-    anchor(result,Control.PRESET_CENTER,-244,-117,244,117)
-    var outcome := col(result,12)
-    outcome.add_child(text("РЕЙС ПЕРЕРВАНО",14,ALERT,true))
-    outcome.add_child(text("Схід з рейок",33,WHITE,true))
-    outcome.add_child(text("Колеса втратили контакт із рейками. R — змінити вид.",15,FAINT))
-    var restart := menu_button("Почати рейс заново  ·  Enter")
-    outcome.add_child(restart)
-    restart.pressed.connect(game.restart_run)
-    failure.hide()
     show_menu(true)
 
 func menu_button(title: String) -> Button:
@@ -345,11 +326,6 @@ func menu_button(title: String) -> Button:
 
 func choosing_mode() -> bool:
     return false
-
-func show_failure() -> void:
-    menu.hide()
-    hud.hide()
-    failure.show()
 
 func set_rain(active: bool) -> void:
     rain_overlay.hide() # Rain now lives in the 3D world and on the window meshes.
@@ -400,18 +376,22 @@ func refresh(g: Node) -> void:
     door_state.modulate = AMBER if g.doors_open else WHITE
     count.text = "%d у вагоні" % g.onboard.size()
     delivered.text = "Довезено: %d" % g.delivered
-    prompt.text = "Рейс завершено · Enter — заново" if g.finished else "Наступна зупинка  ·  "+next+g.timetable.text()
+    prompt.text = "Рейс завершено · Enter — підсумок" if g.finished else "Наступна зупинка  ·  "+next+g.timetable.text()
     prompt.modulate = Color.WHITE if g.finished else g.timetable.tint()
     var crossing: int = g.line.junction_near(g.distance+41.,44.)
     var red: bool = crossing>=0 and g.line.crossing_red(crossing,g.clock)
     var msg := ""
-    if g.notice_left>0:
+    if g.derailed:
+        msg = "Схід з рейок · R — камера · Enter — далі"
+    elif g.notice_left>0:
         msg = g.route_log
+    elif g.finished:
+        pass # The controls have nothing left to do.
     elif g.doors_open:
         msg = "Триває посадка й висадка" if g.is_processing_passengers() else "F — зачинити двері"
     elif meters < -2.45:
         msg = "Зупинка позаду. Зупиніться й увімкніть задній хід."
-    elif not g.finished and absf(meters)<=2.45 and kmh==0:
+    elif absf(meters)<=2.45 and kmh==0:
         msg = "F — відчинити двері на зупинці"
     elif not g.master:
         msg = "K — увімкнути живлення"
@@ -421,8 +401,6 @@ func refresh(g: Node) -> void:
         msg = "Q — відпустити гальмо: %d" % g.brake
     elif not g.event_hint().is_empty():
         msg = g.event_hint()
-    elif g.derailed:
-        msg = "Схід · R — камера · Enter — почати заново"
     elif g.dynamics.wheel_unload > 0.7:
         msg = "Небезпечний крен · зменшуйте швидкість"
     elif g.dynamics.slip > 0.1:

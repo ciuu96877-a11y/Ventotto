@@ -119,7 +119,6 @@ var feel: Node
 var shop: Node
 var crash_still_time := 0.0
 var rain_loop: AudioStreamPlayer
-var web_chunk_timer := 0.0
 var clock := 0.
 var next_stop := 0
 var boarded := 0
@@ -298,11 +297,7 @@ func _ready() -> void:
     shop.apply()
     move_vehicle()
     update_view()
-    if OS.has_feature("web"):
-        for child in line.get_children():
-            if child is GeometryInstance3D:
-                child.visible=child.position.distance_to(vehicle.position)<165.
-        print("WEB_INIT: ready")
+    if OS.has_feature("web"): print("WEB_INIT: ready")
     transit.resize(EXIT_DOORS.size())
     if restart_now:
         restart_now = false
@@ -1201,13 +1196,6 @@ func animate_doors(dt: float) -> void:
         p.global_position = parent.to_global(origin)+vehicle.global_basis*Vector3(.038*opened_amount,0,signf(local.z-middle)*.31*opened_amount)
 
 func _physics_process(dt: float) -> void:
-    if OS.has_feature("web") and is_instance_valid(line):
-        web_chunk_timer-=dt
-        if web_chunk_timer<=0.:
-            web_chunk_timer=.4
-            for child in line.get_children():
-                if child is GeometryInstance3D:
-                    child.visible=child.position.distance_to(vehicle.position)<165.
     collision_world.update_near(vehicle.global_position)
     update_camera(dt)
     tutorial.tick(dt)

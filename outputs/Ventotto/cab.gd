@@ -11,7 +11,7 @@ const CONTROLS = {
     "headlights":Vector3(-.086,1.690,6.145),
     "wiper":Vector3(0,1.690,6.145),
     "bell":Vector3(.086,1.690,6.145),
-    "radio":Vector3(-.44,2.06,6.40),
+    "radio":Vector3(-.439,2.040,6.381),
 }
 
 const MORNING := 8*3600.0 # The shift begins at eight, as the timetable on the clipboard says: art/cab_textures.py prints it.

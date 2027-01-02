@@ -10,6 +10,7 @@ enum {WOOD,IRON,BRASS,STEEL,GLOSS,PRINT,DIAL,LEATHER,LINO,CLOTH,PAINT,HAND,ETCHE
 const RIM := .007 # Wear reaches this far from an edge.
 const ROUND := .6 # Rods and pipes throw a shadow as thin as this: a thick one would fall on the rod itself, in stripes.
 const SMALL := .012 # Half the length of what is too small to throw a shadow.
+const SEAT := 5.42 # Further back along the tram than this nothing is seen while the driver looks ahead.
 
 var at := Transform3D.IDENTITY
 var kind := WOOD
@@ -21,7 +22,6 @@ var dice := RandomNumberGenerator.new()
 
 var points := PackedVector3Array()
 var normals := PackedVector3Array()
-var tangents := PackedFloat32Array()
 var uvs := PackedVector2Array()
 var uvs2 := PackedVector2Array() # Kind, rub.
 var colors := PackedColorArray() # Tint, and a number of its own for every piece.
@@ -50,11 +50,10 @@ func fresh(across := .05) -> void:
     origin = Vector2(dice.randf()*1.2,dice.randi_range(0,7)*.1)
     if across<=.1: origin.y += .05+(.05-across*.5)*dice.randf_range(-.9,.9)
 
-func add(p: Vector3,n: Vector3,along: Vector3,uv: Vector2,edge := 0.0) -> void:
+## `uv`: metres on the surface, the first number along the grain: cab.gdshader learns from it which way that runs.
+func add(p: Vector3,n: Vector3,uv: Vector2,edge := 0.0) -> void:
     points.append(at*p)
     normals.append((at.basis*n).normalized())
-    var t := (at.basis*along).normalized()
-    tangents.append(t.x); tangents.append(t.y); tangents.append(t.z); tangents.append(1.0)
     uvs.append(uv)
     uvs2.append(Vector2(kind,rub))
     colors.append(Color(tint.r,tint.g,tint.b,own))
@@ -125,8 +124,6 @@ func box(size: Vector3,r := .003,grain := 0,steps := 1,cut := .06,rims := true) 
     fresh(maxf(size[a1],size[a2]))
     cast_box(h-Vector3.ONE*r*.3)
     var lines: Array[PackedFloat32Array] = [cuts(h.x-r,cut,rims),cuts(h.y-r,cut,rims),cuts(h.z-r,cut,rims)]
-    var along := Vector3.ZERO
-    along[grain] = 1.0
     for axis in 3:
         var i := (axis+1)%3
         var j := (axis+2)%3
@@ -134,8 +131,6 @@ func box(size: Vector3,r := .003,grain := 0,steps := 1,cut := .06,rims := true) 
             var first := points.size()
             var n := Vector3.ZERO
             n[axis] = side
-            var t := along
-            if axis==grain: t = Vector3.ZERO; t[i] = 1.0
             for a in lines[i].size():
                 for b in lines[j].size():
                     var p := Vector3.ZERO
@@ -143,7 +138,7 @@ func box(size: Vector3,r := .003,grain := 0,steps := 1,cut := .06,rims := true) 
                     p[i] = lines[i][a]
                     p[j] = lines[j][b]
                     var rim := a==0 or b==0 or a==lines[i].size()-1 or b==lines[j].size()-1
-                    add(p,n,t,side_uv(p,axis,grain),1.0 if rim and rims else 0.0)
+                    add(p,n,side_uv(p,axis,grain),1.0 if rim and rims else 0.0)
             grid(first,lines[i].size(),lines[j].size())
     for k in 3:
         var i := (k+1)%3
@@ -161,7 +156,7 @@ func box(size: Vector3,r := .003,grain := 0,steps := 1,cut := .06,rims := true) 
                         p[k] = l
                         p[i] = si*(h[i]-r)+n[i]*r
                         p[j] = sj*(h[j]-r)+n[j]*r
-                        add(p,n,along,side_uv(p,i,grain),1.0)
+                        add(p,n,side_uv(p,i,grain),1.0)
                 grid(first,lines[k].size(),steps+1)
     for sx: float in [-1.0,1.0]:
         for sy: float in [-1.0,1.0]:
@@ -173,7 +168,7 @@ func box(size: Vector3,r := .003,grain := 0,steps := 1,cut := .06,rims := true) 
                         var turn := PI*.5*b/maxi(a,1)
                         var n := Vector3(sin(fall)*cos(turn),cos(fall),sin(fall)*sin(turn))*Vector3(sx,sy,sz)
                         var p := Vector3(sx*(h.x-r),sy*(h.y-r),sz*(h.z-r))+n*r
-                        add(p,n,along,side_uv(p,0,grain),1.0)
+                        add(p,n,side_uv(p,0,grain),1.0)
                 for a in steps:
                     var row := first+a*(a+1)/2
                     var next := row+a+1
@@ -190,15 +185,13 @@ func block(size: Vector3) -> void:
             var first := points.size()
             var n := Vector3.ZERO
             n[axis] = side
-            var t := Vector3.ZERO
-            t[(axis+1)%3] = 1.0
             for a: float in [-.5,.5]:
                 for b: float in [-.5,.5]:
                     var p := Vector3.ZERO
                     p[axis] = side*.5*size[axis]
                     p[(axis+1)%3] = a*size[(axis+1)%3]
                     p[(axis+2)%3] = b*size[(axis+2)%3]
-                    add(p,n,t,side_uv(p,axis,(axis+1)%3))
+                    add(p,n,side_uv(p,axis,(axis+1)%3))
             grid(first,2,2)
 
 func side_uv(p: Vector3,axis: int,grain: int) -> Vector2:
@@ -311,7 +304,7 @@ func walls(outline: Array,rings: Array,_grain: int) -> void:
             var k := i%n
             var p := spots[k]-outs[k]*float(ring[0])
             var side := Vector3(outs[k].x,0,outs[k].y)
-            add(Vector3(p.x,ring[1],p.y),side*cos(ring[2])+Vector3.UP*sin(ring[2]),side.cross(Vector3.UP),origin+Vector2(way[i],ring[1]),ring[3])
+            add(Vector3(p.x,ring[1],p.y),side*cos(ring[2])+Vector3.UP*sin(ring[2]),origin+Vector2(way[i],ring[1]),ring[3])
     grid(first,rings.size(),n+1)
 
 ## The flat top (`up` of 1) or bottom (-1) of a plate, in ever smaller rings around its middle line.
@@ -325,7 +318,6 @@ func cap(outline: Array,inset: float,y: float,up: float,grain: int,cut: float) -
     var half := area.size*.5
     var short := minf(half.x,half.y)
     var line := half-Vector2(short,short) # How far the middle line reaches.
-    var along := Vector3.RIGHT if grain==0 else Vector3.BACK
     var first := points.size()
     var count := clampi(ceili(short/cut),1,12)
     var rows := count+2
@@ -333,7 +325,7 @@ func cap(outline: Array,inset: float,y: float,up: float,grain: int,cut: float) -
         for i in n+1:
             var p := spots[i%n]-outs[i%n]*(inset if k==0 else inset+RIM)
             if k>1: p = p.lerp(middle+(p-middle).clamp(-line,line),float(k-1)/count)
-            add(Vector3(p.x,y,p.y),Vector3.UP*up,along,origin+(Vector2(p.x,p.y) if grain==0 else Vector2(p.y,p.x)),1.0 if k==0 else 0.0)
+            add(Vector3(p.x,y,p.y),Vector3.UP*up,origin+(Vector2(p.x,p.y) if grain==0 else Vector2(p.y,p.x)),1.0 if k==0 else 0.0)
     grid(first,rows,n+1)
 
 ## Something turned on a lathe. `profile`: distance from the axis and height, from the bottom up around the outside.
@@ -379,9 +371,8 @@ func lathe(profile: Array,bevel := .0012,steps := 0,turned_wood := false,thin :=
             var out := Vector3(cos(turn),0,sin(turn))
             var n: Vector2 = line[i][1]
             var normal := out*n.x+Vector3.UP*n.y
-            var round_ := Vector3(-out.z,0,out.x)
-            if turned_wood: add(out*p.x+Vector3.UP*p.y,normal,Vector3.UP,origin+Vector2(gone,turn*wide),line[i][2])
-            else: add(out*p.x+Vector3.UP*p.y,normal,round_,origin+Vector2(turn*wide,gone),line[i][2])
+            if turned_wood: add(out*p.x+Vector3.UP*p.y,normal,origin+Vector2(gone,turn*wide),line[i][2])
+            else: add(out*p.x+Vector3.UP*p.y,normal,origin+Vector2(turn*wide,gone),line[i][2])
     grid(first,line.size(),steps+1)
 
 ## A pipe or a wire through these places, bent with the radius `bend`.
@@ -427,7 +418,7 @@ func tube(path: Array,r: float,bend := .03,steps := 10,ends := true) -> void:
         for s in steps+1:
             var turn := TAU*s/steps
             var n := side*cos(turn)+up*sin(turn)
-            add(dense[i]+n*r,n,d,origin+Vector2(gone,turn*r),.25)
+            add(dense[i]+n*r,n,origin+Vector2(gone,turn*r),.25)
     grid(first,dense.size(),steps+1)
     if not ends: return
     for tip: int in [0,last]:
@@ -436,7 +427,6 @@ func tube(path: Array,r: float,bend := .03,steps := 10,ends := true) -> void:
         var start := points.size()
         for s in steps+1:
             points.append(points[ring+s]); normals.append((at.basis*d).normalized())
-            for k in 4: tangents.append(tangents[(ring+s)*4+k])
             uvs.append(uvs[ring+s]); uvs2.append(uvs2[ring+s]); colors.append(colors[ring+s]); edges.append(.5*wear)
         for s in range(1,steps-1): face(start,start+s,start+s+1)
 
@@ -463,7 +453,7 @@ func ring(r: float,thick: float,around := 44,steps := 10) -> void:
         for k in steps+1:
             var b := TAU*k/steps
             var n := out*cos(b)+Vector3.UP*sin(b)
-            add(out*r+n*thick,n,Vector3(-out.z,0,out.x),origin+Vector2(turn*r,b*thick),.2)
+            add(out*r+n*thick,n,origin+Vector2(turn*r,b*thick),.2)
     grid(first,around+1,steps+1)
 
 ## A flat bar that runs through these places, each of them [place, width], `thick` high, with its edges rounded.
@@ -493,7 +483,7 @@ func bar(path: Array,thick: float,r := .0015) -> void:
             ring.append_array([b,a] if flat_first else [a,b])
         rings.append(PackedVector3Array([p+(across*w+up*h)*.8,p+(up*h-across*w)*.8,p-(across*w+up*h)*.8,p+(across*w-up*h)*.8]))
         ring.append(ring[0])
-        for spot: Array in ring: add(p+spot[0],spot[1],d,origin+Vector2(gone,(spot[0] as Vector3).dot(across)),.8)
+        for spot: Array in ring: add(p+spot[0],spot[1],origin+Vector2(gone,(spot[0] as Vector3).dot(across)),.8)
         rows.append(ring.size())
     grid(first,rows.size(),rows[0])
     cast_rings(rings)
@@ -503,7 +493,6 @@ func bar(path: Array,thick: float,r := .0015) -> void:
         var start := points.size()
         for s: int in rows[0]:
             points.append(points[ring+s]); normals.append((at.basis*out).normalized())
-            for k in 4: tangents.append(tangents[(ring+s)*4+k])
             uvs.append(uvs[ring+s]); uvs2.append(uvs2[ring+s]); colors.append(colors[ring+s]); edges.append(.8*wear)
         for s in range(1,int(rows[0])-2): face(start,start+s,start+s+1)
 
@@ -520,11 +509,11 @@ func picture(name: String,w: float,h: float,y := 0.0,bulge := 0.0) -> void:
             var v := float(r)/(rows-1)
             var lift := bulge*(pow(absf(u-.5)*2.0,2.0)*.6+pow(v,3.0))
             var n := Vector3(-bulge*(u-.5)*4.8/w,1,-bulge*3.0*v*v/h).normalized()
-            add(Vector3((u-.5)*w,y+lift,(v-.5)*h),n,Vector3.RIGHT,Vector2(box_[0]+u*box_[2],box_[1]+v*box_[3]))
+            add(Vector3((u-.5)*w,y+lift,(v-.5)*h),n,Vector2(box_[0]+u*box_[2],box_[1]+v*box_[3]))
     grid(first,rows,columns)
 
 ## A round piece of it, or the ring between two distances from the middle. Under a DIAL lies domed glass: there
-## the corners know how far from the middle they are, and which way that is.
+## the corners know how far from the middle they are.
 func disc(name: String,r: float,y := 0.0,hole := 0.0,steps := 40) -> void:
     fresh(.05)
     var box_: Array = prints[name]
@@ -533,8 +522,7 @@ func disc(name: String,r: float,y := 0.0,hole := 0.0,steps := 40) -> void:
         var far := lerpf(hole,r,k/3.0)
         for s in steps+1:
             var out := Vector2.from_angle(TAU*s/steps)*far
-            var along := Vector3(cos(TAU*s/steps),0,sin(TAU*s/steps)) if kind==DIAL else Vector3.RIGHT
-            add(Vector3(out.x,y,out.y),Vector3.UP,along,Vector2(box_[0]+(.5+out.x/r*.5)*box_[2],box_[1]+(.5+out.y/r*.5)*box_[3]),far/r if kind==DIAL else 0.0)
+            add(Vector3(out.x,y,out.y),Vector3.UP,Vector2(box_[0]+(.5+out.x/r*.5)*box_[2],box_[1]+(.5+out.y/r*.5)*box_[3]),far/r if kind==DIAL else 0.0)
     grid(first,4,steps+1)
 
 func nut(r: float,h: float) -> void:
@@ -561,7 +549,7 @@ func screw(r := .005) -> void:
     fresh(.05)
     var first := points.size()
     for x: float in [-.78,0.0,.78]:
-        for z: float in [-.11,.11]: add(Vector3(x*r,r*(.125-.16*x*x),z*r),Vector3.UP,Vector3.RIGHT,origin)
+        for z: float in [-.11,.11]: add(Vector3(x*r,r*(.125-.16*x*x),z*r),Vector3.UP,origin)
     grid(first,3,2)
     at = keep[0]; kind = keep[1]; tint = keep[2]; rub = keep[3]; wear = keep[4]
 
@@ -589,7 +577,7 @@ func cloth(spots: Array,uv_size: Vector2,both_sides := false) -> void:
                 var right: Vector3 = spots[r][mini(c+1,columns-1)]-spots[r][maxi(c-1,0)]
                 var down: Vector3 = spots[mini(r+1,rows-1)][c]-spots[maxi(r-1,0)][c]
                 var n := right.cross(down).normalized()*side
-                add(p-n*(.0015 if side<0.0 else 0.0),n,right,origin+Vector2(uv_size.x*c/(columns-1),uv_size.y*r/(rows-1)),0.0)
+                add(p-n*(.0015 if side<0.0 else 0.0),n,origin+Vector2(uv_size.x*c/(columns-1),uv_size.y*r/(rows-1)),0.0)
         grid(first,rows,columns)
 
 ## A piece of another model as it is, rails and letters for instance. Brushed or grown along its longest side.
@@ -603,11 +591,10 @@ func adopt(arrays: Array,place: Transform3D) -> void:
     for p in spots: box_ = box_.expand(p)
     var scaling := place.basis.get_scale()
     var long := (box_.size*scaling).max_axis_index()
-    var along: Vector3 = place.basis[long].normalized()
     for i in spots.size():
         var q := (spots[i]-box_.get_center())*scaling
         var round_ := Vector2(q[(long+1)%3],q[(long+2)%3])
-        add(place*spots[i],tilt*(arrays[Mesh.ARRAY_NORMAL][i] as Vector3),along,origin+Vector2(q[long],absf(round_.angle())*round_.length()))
+        add(place*spots[i],tilt*(arrays[Mesh.ARRAY_NORMAL][i] as Vector3),origin+Vector2(q[long],absf(round_.angle())*round_.length()))
     var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
     for i in range(0,order.size(),3): face(first+order[i],first+order[i+1],first+order[i+2])
     for i in order: casts.append(place*spots[i])
@@ -672,7 +659,8 @@ static func look_around(world: TriangleMesh,p: Vector3,n: Vector3,ways: PackedVe
     return Vector2(clampf(near/ways.size()*1.25,0.0,1.0),1.0-exp(-3.2*open/ways.size()))
 
 ## `coarser`: with simpler versions for when it is far away.
-func mesh(material: Material,coarser := false) -> ArrayMesh:
+## `side`: -1 for only what lies behind SEAT as a whole, 1 for the rest, 0 for all.
+func mesh(material: Material,coarser := false,side := 0) -> ArrayMesh:
     # Shade, daylight and wear travel as one number of three bytes: of a custom array of bytes the Compatibility renderer
     # of Godot 4.7 hands only the first one to the shader. The other number is the kind and, after the point, the polish.
     var marks := PackedVector2Array()
@@ -683,26 +671,55 @@ func mesh(material: Material,coarser := false) -> ArrayMesh:
     arrays.resize(Mesh.ARRAY_MAX)
     arrays[Mesh.ARRAY_VERTEX] = points
     arrays[Mesh.ARRAY_NORMAL] = normals
-    arrays[Mesh.ARRAY_TANGENT] = tangents
     arrays[Mesh.ARRAY_COLOR] = colors
     arrays[Mesh.ARRAY_TEX_UV] = uvs
     arrays[Mesh.ARRAY_TEX_UV2] = marks
     arrays[Mesh.ARRAY_INDEX] = indices
     var out := ImporterMesh.new()
-    out.add_surface(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},material)
+    out.add_surface(Mesh.PRIMITIVE_TRIANGLES,half(arrays,side) if side else arrays,[],{},material)
     if coarser: out.generate_lods(60.0,25.0,[])
     var made := out.get_mesh()
-    made.shadow_mesh = shadow(out)
+    made.shadow_mesh = shadow(out,side)
     return made
+
+## The triangles on one side of SEAT, with only the corners that they need.
+static func half(arrays: Array,side: int) -> Array:
+    var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+    var known := {}
+    var left := PackedInt32Array()
+    var kept := PackedInt32Array()
+    for i in range(0,order.size(),3):
+        if not on_side(points[order[i]],points[order[i+1]],points[order[i+2]],side): continue
+        for k in 3:
+            var id: int = known.get_or_add(order[i+k],known.size())
+            if id==kept.size(): kept.append(order[i+k])
+            left.append(id)
+    var out := arrays.duplicate()
+    out[Mesh.ARRAY_INDEX] = left
+    for what in Mesh.ARRAY_INDEX:
+        if arrays[what]==null: continue
+        var each: int = arrays[what].size()/points.size() # A tangent takes four numbers.
+        var list: Variant = arrays[what].duplicate()
+        list.resize(kept.size()*each)
+        for i in kept.size():
+            for k in each: list[i*each+k] = arrays[what][kept[i]*each+k]
+        out[what] = list
+    return out
+
+static func on_side(a: Vector3,b: Vector3,c: Vector3,side: int) -> bool:
+    return (maxf(a.z,maxf(b.z,c.z))>SEAT)==(side>0)
 
 ## What the depth and shadow passes draw instead: bare places without any detail. All of it lies a little inside the
 ## real shapes: outside them it would punch holes into the picture. It needs as many LODs as the full mesh has, and
 ## Godot takes only those that are shorter than the whole: they miss one triangle.
-func shadow(full: ImporterMesh) -> ArrayMesh:
+func shadow(full: ImporterMesh,side := 0) -> ArrayMesh:
     if casts.is_empty(): return null
     var places := {}
     var order := PackedInt32Array()
-    for p in casts: order.append(places.get_or_add(p.snapped(Vector3.ONE*.0001),places.size()))
+    for i in range(0,casts.size(),3):
+        if side and not on_side(casts[i],casts[i+1],casts[i+2],side): continue
+        for k in 3: order.append(places.get_or_add(casts[i+k].snapped(Vector3.ONE*.0001),places.size()))
     var lods := {}
     for i in full.get_surface_lod_count(0): lods[full.get_surface_lod_size(0,i)] = order.slice(0,-3)
     var arrays := []

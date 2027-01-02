@@ -38,7 +38,7 @@ const DIALS := {"speed":[.120,.103],"pressure":[-.151,.091],"amps":[-.367,.076]}
 const DIAL_Y := 1.786
 const CLOCK_AT := [-.548,.064]
 const GATE := Vector3(.645,0,4.83) # The hinge of the half-door between the cab and the saloon.
-const RADIO := Transform3D(Basis(Vector3(-.91309,0,.40776),Vector3.UP,Vector3(-.40776,0,-.91309)),Vector3(-.44,1.9915,6.455)) # Turned towards the driver by .42.
+const RADIO := Transform3D(Basis(Vector3(-.91309,0,-.40776),Vector3.UP,Vector3(.40776,0,-.91309)),Vector3(-.44,1.9915,6.455)) # Turned towards the driver by .42.
 
 var s: Shapes
 var scene: Node3D
@@ -71,7 +71,8 @@ func build(owner_scene: Node3D) -> void:
     var started := Time.get_ticks_msec()
     s.bake(around,rays)
     var still := s
-    hang(s,"Cab",scene,Vector3.ZERO)
+    hang(s,"Cab",scene,Vector3.ZERO,0.0,1)
+    hang(s,"Cab behind",scene,Vector3.ZERO,0.0,-1)
     print("The cab: %d triangles, %d for its shadow, %.1f s of looking around" % [s.indices.size()/3,s.casts.size()/3,(Time.get_ticks_msec()-started)*.001])
     for i in still.indices: around.append(still.points[i])
     moving(around,rays)
@@ -82,10 +83,11 @@ func sheet(seed_: int) -> Shapes:
     out.dice.seed = seed_
     return out
 
-func hang(shapes: Shapes,name: String,parent: Node3D,place: Vector3,lean := 0.0) -> MeshInstance3D:
+## `side`: see mesh() in cab_shapes.gd.
+func hang(shapes: Shapes,name: String,parent: Node3D,place: Vector3,lean := 0.0,side := 0) -> MeshInstance3D:
     var node := MeshInstance3D.new()
     node.name = name
-    node.mesh = shapes.mesh(material,name=="Cab")
+    node.mesh = shapes.mesh(material,side!=0,side)
     if shapes.casts.is_empty(): node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     parent.add_child(node)
     node.position = place
@@ -202,7 +204,6 @@ func instruments() -> void:
         for i in range(1,6):
             s.at = moved(Vector3(side,SHELF-.0012,6.3745+i*.044))
             s.lathe([Vector2(.0046,0),Vector2(.0036,.0022),Vector2(0,.0034)],.0001,7)
-    s.at = panel(0,0)
     s.at = Transform3D.IDENTITY
     s.use(s.BRASS,YELLOW_BRASS,.55)
     s.tube([Vector3(.640,SHELF-.0152,6.3505),Vector3(-.730,SHELF-.0152,6.3505)],.0032,.01,8)
@@ -223,7 +224,6 @@ func instruments() -> void:
     s.at = panel(.392,1.868)
     plate("number",.236,.0454,.003,s.BRASS,YELLOW_BRASS)
     screws([Vector2(-.109,-.013),Vector2(.109,-.013),Vector2(-.109,.013),Vector2(.109,.013)],.0030,.003)
-    s.at = panel(0,0)
     for x: float in [.605,-.695]:
         for y: float in [1.690,1.916]:
             s.at = panel(x,y)
@@ -545,7 +545,7 @@ func over_the_window() -> void:
         s.box(Vector3(.008,.010,.080),.003,2,2,.1,false)
     s.at = front*moved(Vector3(0,.0942,.050))
     plate("label_автомат",.092,.02925)
-    s.at = front*moved(Vector3(.155,.0345,.005),Basis(Vector3.UP,0.0))
+    s.at = front*moved(Vector3(.155,.0345,.005))
     plate("danger",.1180,.0594)
     screws([Vector2(-.053,-.0235),Vector2(.053,-.0235),Vector2(-.053,.0235),Vector2(.053,.0235)],.0028,.0022)
     for label: Array in [["label_увімкнено",-.055],["label_вимкнено",.062]]:
@@ -1018,7 +1018,7 @@ func needle(name: String,dial: Array,out: float,path: Array,cap: float,colour :=
     var first := s.points.size()
     for spot: Array in path:
         for side: float in [-1.0,0.0,1.0]:
-            s.add(Vector3(side*spot[1]*.5,.0006 if side==0.0 else 0.0,-spot[0]),Vector3(side*.35,1,0).normalized(),Vector3.FORWARD,Vector2(side,spot[0]))
+            s.add(Vector3(side*spot[1]*.5,.0006 if side==0.0 else 0.0,-spot[0]),Vector3(side*.35,1,0).normalized(),Vector2(side,spot[0]))
     s.grid(first,path.size(),3)
     if cap>0.0: s.lathe([Vector2(cap,-.0010),Vector2(cap,.0016),Vector2(cap*.6,.0032),Vector2(0,.0036)],.0004,18)
     for i in s.points.size():

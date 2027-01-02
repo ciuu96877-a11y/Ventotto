@@ -4,31 +4,23 @@ shader_type spatial;
 // to it comes with its corners: assets/import/cab_shapes.gd puts it there.
 // Directions are those of the tram: x across, y up, z along, forwards.
 #include "res://street_light.gdshaderinc"
+const vec3 LAMPS = vec3(0.0,2.72,5.55); // The one over the driver; in the saloon there is one every 2.4 m.
 const int WOOD=0, IRON=1, BRASS=2, STEEL=3, GLOSS=4, PRINT=5, DIAL=6, LEATHER=7, LINO=8, CLOTH=9, PAINT=10, HAND=11, ETCHED=12, BULB=13;
 uniform vec3 lit; // How brightly shine: the mains lamp, the lamp of the doors, the scale of the radio.
 global uniform float tram_along; // Where the tram is on its route: the houses that shine in the varnish go by.
 uniform sampler2D boards : filter_linear_mipmap_anisotropic, repeat_enable; // Red: how light the wood is, green: pores, blue: slope across the grain.
 uniform sampler2D prints : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
-varying vec3 at;
-varying vec3 facing;
-varying vec3 along;
+// Little comes with the corners: on a weak card carrying it over to the pixels costs more than all that pixels do.
 varying vec3 marks; // Shade from things close by, light from the windows, wear of the edge.
 varying float rub;
 varying flat int kind;
 
 void vertex() {
-    mat4 to_tram = tram_inverse*MODEL_MATRIX;
-    at = (to_tram*vec4(VERTEX,1.0)).xyz;
-    facing = mat3(to_tram)*NORMAL;
-    along = mat3(to_tram)*TANGENT;
     marks = floor(mod(vec3(UV2.y)/vec3(65536.0,256.0,1.0)+.001,256.0))/255.0;
     kind = int(UV2.x);
     rub = fract(UV2.x)/.9;
-    if (kind==HAND && rub>.01) { // A needle lies under the glass of its dial: the same dome over it.
-        along = mat3(to_tram)*(VERTEX+vec3(0.0,1e-5,0.0));
-        marks.z = length(VERTEX)/rub;
-    }
+    if (kind==HAND && rub>.01) marks.z = length(VERTEX)/rub; // A needle lies under the glass of its dial: the same dome over it.
 }
 
 // What is outside a window in this direction, without any detail.
@@ -58,13 +50,21 @@ vec3 room(vec3 from, vec3 to, float blur, float haze) {
     vec3 wall = mix(vec3(.050,.034,.022),vec3(.40,.35,.26),smoothstep(1.3,2.95,hit.y))*mix(1.0,.42,dusk);
     wall += vec3(1.0,.72,.40)*dusk*.30*smoothstep(2.0,2.95,hit.y);
     vec3 street = outside(to);
-    if (haze<1.0) street = mix(street_reflection(vec3(hit.x,hit.y,tram_along+hit.z),to,grain)*.80,street,haze);
+    if (haze<1.0 && glass>.003) street = mix(street_reflection(vec3(hit.x,hit.y,tram_along+hit.z),to,grain)*.80,street,haze);
     return mix(wall,street,glass);
 }
 
 void fragment() {
-    vec3 n = normalize(facing)*(FRONT_FACING ? 1.0 : -1.0);
-    vec3 t = normalize(along-n*dot(along,n)+vec3(1e-5,0.0,0.0));
+    mat3 home = mat3(tram_inverse)*mat3(INV_VIEW_MATRIX); // From the directions of the eye to those of the tram.
+    vec3 at = (tram_inverse*vec4(CAMERA_POSITION_WORLD,1.0)).xyz+home*VERTEX;
+    vec3 eye = normalize(home*-VERTEX);
+    // Which way the grain runs: there the picture goes on to the right. On domed glass: away from the middle.
+    bool dome = kind==DIAL || kind==HAND;
+    float on = dome ? marks.z : UV.x;
+    vec3 across = cross(dFdy(VERTEX),NORMAL);
+    vec3 t = (across*dFdx(on)+cross(NORMAL,dFdx(VERTEX))*dFdy(on))*sign(dot(dFdx(VERTEX),across));
+    vec3 n = home*NORMAL;
+    t = home*normalize(t+vec3(1e-12,0.0,0.0));
     vec3 b = cross(n,t);
     float near = marks.x;
     float sky = marks.y;
@@ -153,7 +153,7 @@ void fragment() {
         rough = mix(.78,.20,rub)+.14*g.r;
         gloss = mix(.25,.5,rub);
         slope = (g.ra-.5)*mix(.10,.016,rub);
-    } else if (kind==DIAL || kind==HAND) {
+    } else if (dome) {
         body = kind==DIAL ? ink*vec3(.80,.77,.70) : COLOR.rgb;
         rough = .05+.05*smoothstep(.45,.9,f.r)+.10*smoothstep(.70,.95,g.a); // The glass in front, with a film of dust on it.
         slope = (f.ar-.5)*.010;
@@ -169,7 +169,7 @@ void fragment() {
         float bulb = rub<.05 ? lit.x : lit.y;
         rough = .06;
         gloss = .8;
-        glow = COLOR.rgb*bulb*(3.0+9.0*pow(max(dot(n,normalize((tram_inverse*vec4(CAMERA_POSITION_WORLD,1.0)).xyz-at)),0.0),2.0));
+        glow = COLOR.rgb*bulb*(3.0+9.0*pow(max(dot(n,eye),0.0),2.0));
     } else if (kind==LEATHER) {
         vec4 pores = texture(grain,place.yx*8.7+.37);
         float worn = smoothstep(.45,1.0,edge*.42+rub*.40+(f.r-.5)*.6+(g.a-.5)*.25+.15);
@@ -190,7 +190,7 @@ void fragment() {
         rough = .95;
         gloss = .15;
         slope = (g.rg-.5)*.16;
-        body += COLOR.rgb*.9*pow(1.0-abs(dot(n,normalize((tram_inverse*vec4(CAMERA_POSITION_WORLD,1.0)).xyz-at))),3.0); // Its nap catches the light at the edges.
+        body += COLOR.rgb*.9*pow(1.0-abs(dot(n,eye)),3.0); // Its nap catches the light at the edges.
     } else { // Oil paint on pipes.
         float chip = smoothstep(.70,.75,edge*.20+g.r*.52+g.g*.30);
         body *= .74+.30*f.g+.22*g.a;
@@ -201,7 +201,6 @@ void fragment() {
     }
 
     vec3 bent = normalize(n+t*slope.x+b*slope.y);
-    vec3 eye = normalize((tram_inverse*vec4(CAMERA_POSITION_WORLD,1.0)).xyz-at);
     vec3 back = reflect(-eye,bent);
     rough = clamp(rough,.04,1.0);
 
@@ -210,20 +209,35 @@ void fragment() {
     vec3 day = mix(vec3(1.74,1.77,1.72),vec3(.78,.86,.94),dusk);
     vec3 warm = mix(vec3(.76,.67,.53),vec3(.34,.27,.185),dusk);
     float open = 1.0-near;
-    IRRADIANCE = vec4((day*sky*turned+warm*(.80+.20*n.y))*mix(.34,1.0,open),1.0);
+    // The lamps, without letting a real one near: each would cost as much as all of this. The one over the driver is a
+    // lamp; those of the saloon light as one long tube under the ceiling would, and what glints is the one the eye is led to.
+    float cab = smoothstep(4.5,5.1,at.z);
+    vec3 lamp = vec3(1.0,.74,.45)*mix(.30,1.25,dusk);
+    float high = LAMPS.y-at.y;
+    vec3 tube = vec3(-at.x,high,(LAMPS.z-at.z)*cab);
+    float far = dot(tube,tube);
+    vec3 shine = lamp*max(dot(bent,tube),0.0)*max(1.26-.21*far,0.0)/(far+.35)*(1.2+.45*cab);
+    float way = clamp(high/max(back.y,.05),.6,3.0);
+    vec3 miss = at+back*way-vec3(0.0,LAMPS.y,0.0); // By how much the eye, led on by the surface, misses the nearest lamp.
+    miss.z = miss.z<5.18 ? (fract(miss.z/2.4+.5)-.5)*2.4 : miss.z-LAMPS.z;
+    far = way*way+dot(miss,miss);
+    float tight = .5/(rough*rough*rough*rough+.004);
+    float lobe = 1.0+tight*.5*dot(miss,miss)/(way*way);
+    vec3 glint = lamp*.85*tight*inversesqrt(far)*max(1.0-far*.128,0.0)/(lobe*lobe);
+    IRRADIANCE = vec4((day*sky*turned+warm*(.80+.20*n.y)+shine)*mix(.34,1.0,open),1.0);
     bool glass = relief<.5 || kind==BULB;
     float haze = max(smoothstep(.16,.42,rough),smoothstep(.015,.045,length(fwidth(back)))); // On a thin rod a house is smaller than a pixel.
     vec3 mirrored = outer ? outside(back)*.8 : room(at,back,rough,glass ? max(haze,.6) : haze);
     if (glass) mirrored *= 1.0+2.5*smoothstep(.45,.95,mirrored.g); // In glass the bright windows stand out.
-    RADIANCE = vec4(mirrored*(relief<.5 ? 1.15 : mix(.18,1.0,open*open)),1.0);
+    RADIANCE = vec4((mirrored+glint)*(relief<.5 ? 1.15 : mix(.18,1.0,open*open)),1.0);
     AO = 1.0;
     AO_LIGHT_AFFECT = 0.0;
 
-    mat3 to_view = mat3(VIEW_MATRIX)*inverse(mat3(tram_inverse));
-    NORMAL = normalize(to_view*bent);
+    NORMAL = bent*home; // The way back is the same matrix laid on its side.
     ALBEDO = body;
     ROUGHNESS = rough;
     METALLIC = metal;
     SPECULAR = gloss;
-    EMISSION = glow+body*(1.0-metal*.7)*lamp_light(vec3(at.x,at.y,mod(tram_along+at.z,STREET)),bent)*sky*.9*step(.01,dusk);
+    EMISSION = glow;
+    if (dusk>.01) EMISSION += body*(1.0-metal*.7)*sky*.9*lamp_light(vec3(at.x,at.y,mod(tram_along+at.z,STREET)),bent);
 }

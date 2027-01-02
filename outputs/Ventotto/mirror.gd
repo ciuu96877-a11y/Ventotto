@@ -9,8 +9,9 @@ const CITY := 1 # In the headlight, and in every puddle.
 const GROUND := 2 # In the headlight only. People far away are treated the same.
 const TRAM := 4 # The tram's body, under its own lamps: left out of the puddles while one looks out of it.
 const INSIDE := 8 # Everything else in the tram, and whoever may walk in there: under its lamps.
-const AIR := 16 # Drops, soft shade and words over heads: no lamp lights them, no puddle shows them.
-const BODY := ["Giallo ocra","Avorio","Tetto in tela","Fittings","Acciaio brunito","Fanale rosso","Interior Warm opal light","Interior Warm painted ceiling"]
+const AIR := 16 # Drops, soft shade, words over heads and the driver's cab: no lamp lights them, no puddle shows them.
+const FITTINGS := 32 # Doors, seats and rails of the tram: as TRAM, but cab.gdshader counts the lamps itself.
+const BODY := ["Giallo ocra","Avorio","Tetto in tela","Acciaio brunito","Fanale rosso","Interior Warm opal light","Interior Warm painted ceiling"]
 const SHARE := [0.0,.36,.5] # Size of the picture at each quality level, as a share of the window,
 const SHARE_WEB := [0.0,.3,.4] # and in the browser.
 const SPARE := .3 # The picture is taken this dark, so that lamps three times brighter than white still fit.
@@ -57,7 +58,10 @@ func setup(owner_game: Node3D) -> void:
     ground.set_shader_parameter("spare",SPARE)
     # Of everything in the tram a puddle shows only the body and what shines through the windows.
     for node: VisualInstance3D in game.vehicle.find_children("*","VisualInstance3D",true,false):
-        if node.layers==CITY and not node is Light3D: node.layers = TRAM if str(node.name) in BODY else INSIDE
+        if node.layers!=CITY or node is Light3D: continue
+        var who := str(node.name)
+        if node is MeshInstance3D and node.get_active_material(0)==game.cab.look: node.layers = FITTINGS if who.begins_with("Fittings") else AIR
+        else: node.layers = TRAM if who in BODY else INSIDE
 
 func apply(quality: int) -> void:
     share = (SHARE_WEB if OS.has_feature("web") else SHARE)[quality]
@@ -89,4 +93,4 @@ func _process(_dt: float) -> void:
     eye.fov = seen.fov
     eye.keep_aspect = seen.keep_aspect
     eye.far = minf(seen.far,220.0)
-    eye.cull_mask = CITY|(TRAM if game.third_person or seen!=game.view else 0)
+    eye.cull_mask = CITY|(TRAM|FITTINGS if game.third_person or seen!=game.view else 0)

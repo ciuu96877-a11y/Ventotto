@@ -1,7 +1,10 @@
 extends Node3D
 const Hands = preload("res://hands.gd")
+const AHEAD := Vector3(0,-.19612,.98058) # Which way a hand points that works something.
+const TURNED := ["traction","brake","reverser","master","radio"] # Taken into the hand; everything else is pressed with a finger.
 var skeleton: Skeleton3D
 var hand_rig := {}
+var arm := 0.0 # How far a wrist gets from its shoulder.
 var body: Node3D
 var head_id := -1
 var exterior := false
@@ -9,7 +12,12 @@ var figure: MeshInstance3D
 var whole: Mesh
 var headless: Mesh
 var rest_rotations: Array[Quaternion] = []
-var hands := {"l":{"control":"","hold":0.0,"blend":0.0},"r":{"control":"","hold":0.0,"blend":0.0}}
+# What each hand works, how long it stays there, how near it is, where its fingertip is as seen from the wrist,
+# and how far its shoulder has to come along.
+var hands := {
+    "l":{"control":"","hold":0.0,"blend":0.0,"finger":AHEAD*.10,"stretch":Vector3.ZERO},
+    "r":{"control":"","hold":0.0,"blend":0.0,"finger":AHEAD*.10,"stretch":Vector3.ZERO},
+}
 var standing := false
 var combat := false
 var guard := false
@@ -38,6 +46,7 @@ func setup() -> void:
     for i in skeleton.get_bone_count(): rest_rotations.append(skeleton.get_bone_pose_rotation(i))
     head_id = skeleton.find_bone("head")
     hand_rig = Hands.rig(skeleton)
+    arm = limb_length("upperarm_l","lowerarm_l","hand_l")
     # Slight forward lean; the spine, pelvis and clothing retain their real skinning.
     var spine := skeleton.find_bone("spine_02")
     skeleton.set_bone_pose_rotation(spine, rest_rotations[spine] * Quaternion(Vector3.RIGHT, 0.10))
@@ -108,21 +117,37 @@ func aim_bone(id: int, child_id: int, target: Vector3) -> void:
     skeleton.set_bone_global_pose_override(id, pose, 1.0, true)
     skeleton.force_update_all_bone_transforms()
 
+func bone_length(from: String, to: String) -> float:
+    return skeleton.get_bone_global_rest(skeleton.find_bone(from)).origin.distance_to(skeleton.get_bone_global_rest(skeleton.find_bone(to)).origin)
+
+## How far it stretches: never quite straight.
+func limb_length(upper: String, lower: String, end: String) -> float:
+    return (bone_length(upper,lower)+bone_length(lower,end))*0.95
+
 func pose_limb(upper: String, lower: String, end: String, target: Vector3, pole: Vector3) -> void:
     var a := skeleton.find_bone(upper)
     var b := skeleton.find_bone(lower)
     var c := skeleton.find_bone(end)
     var start := skeleton.get_bone_global_pose(a).origin
-    var length_a := skeleton.get_bone_global_rest(a).origin.distance_to(skeleton.get_bone_global_rest(b).origin)
-    var length_b := skeleton.get_bone_global_rest(b).origin.distance_to(skeleton.get_bone_global_rest(c).origin)
+    var length_a := bone_length(upper,lower)
+    var length_b := bone_length(lower,end)
     var delta := target - start
-    var distance := clampf(delta.length(), absf(length_a-length_b)+0.05, (length_a+length_b)*0.95)
+    var distance := clampf(delta.length(), absf(length_a-length_b)+0.05, limb_length(upper,lower,end))
     var forward := delta.normalized()
     var bend := (pole-forward*pole.dot(forward)).normalized()
     var along := (length_a*length_a+distance*distance-length_b*length_b)/(2.0*distance)
     var elbow := start+forward*along+bend*sqrt(maxf(0.0,length_a*length_a-along*along))
     aim_bone(a,b,elbow)
     aim_bone(b,c,start+forward*distance)
+
+## Where the wrist goes, in the space of the skeleton, for this hand to be on its control.
+func wrist_at(cab: Node3D, state: Dictionary) -> Vector3:
+    var control:String=state.control
+    var spot:Vector3=cab.to_global(cab.controls[control])
+    if control in ["traction","brake"]:
+        var pivot:Node3D=cab.pivots[control]
+        spot=pivot.to_global(Vector3(.012,.087,-.153) if control=="traction" else Vector3(-.013,.022,-.158))
+    return skeleton.to_local(spot)-(AHEAD*.10 if control in TURNED else state.finger)
 
 func touch_control(control: String) -> void:
     if standing or control.is_empty(): return
@@ -190,6 +215,16 @@ func animate_controls(cab: Node3D, dt: float) -> void:
         if "arm_" in name or "hand_" in name or "thigh_" in name or "calf_" in name or "foot_" in name:
             skeleton.set_bone_pose_rotation(i,rest_rotations[i])
     skeleton.force_update_all_bone_transforms()
+    for side:String in hands: # Whatever an arm is too short for, the driver leans over to.
+        var state:Dictionary=hands[side]
+        state.stretch=Vector3.ZERO
+        if standing or state.blend<=0.0 or not cab.controls.has(state.control): continue
+        var way:=wrist_at(cab,state)-skeleton.get_bone_global_pose(skeleton.find_bone("upperarm_"+side)).origin
+        way=way.normalized()*maxf(0.0,way.length()-arm)*smoothstep(0.0,1.0,state.blend)
+        # Through the eyes of somebody standing, the body would come into view right below: there only the shoulder moves.
+        var apart:=0.0 if exterior else up
+        position+=way*shrink*(1.0-apart)
+        state.stretch=way*apart
     for side in ["l","r"]:
         var sign_x:=1.0 if side=="l" else -1.0
         if not standing:
@@ -209,23 +244,23 @@ func animate_controls(cab: Node3D, dt: float) -> void:
                 target=target.lerp(Vector3(-.10,1.38,.59),amount)
             curl=1.2 if combat else .3
         elif state.blend>0.0 and cab.controls.has(state.control):
-            var world_target:Vector3=cab.to_global(cab.controls[state.control])
-            if state.control in ["traction","brake"]:
-                var pivot:Node3D=cab.pivots[state.control]
-                var grip:=Vector3(.012,.087,-.153) if state.control=="traction" else Vector3(-.013,.022,-.158)
-                world_target=pivot.to_global(grip)
-            var aim:=skeleton.to_local(world_target)
-            aim-=Vector3(0,-.2,1).normalized()*.10
-            target=target.lerp(aim,state.blend)
+            target=target.lerp(wrist_at(cab,state),state.blend)
             target.y+=sin(state.blend*PI)*.045
-            # A lever is gripped; a switch or button is pressed with the index finger.
-            pointing=not state.control in ["traction","brake","reverser"]
+            pointing=not state.control in TURNED and state.blend>.4
             curl=lerpf(.3,.95,state.blend)
+            var shoulder:=skeleton.find_bone("upperarm_"+side)
+            var pose:=skeleton.get_bone_global_pose(shoulder)
+            pose.origin+=state.stretch
+            skeleton.set_bone_global_pose_override(shoulder,pose,1.0,true)
+            skeleton.force_update_all_bone_transforms()
         target.y+=sin(gesture_clock*1.7)*.002
         pose_limb("upperarm_"+side,"lowerarm_"+side,"hand_"+side,target,Vector3(sign_x*.32,-1,-.12))
         if not standing and state.blend>.01: orient_palm(side,state.blend)
-        var fingers:Dictionary=Hands.shape(hand_rig,side,curl,pointing and state.blend>.4)
+        var fingers:Dictionary=Hands.shape(hand_rig,side,curl,pointing)
         for id:int in fingers: skeleton.set_bone_pose_rotation(id,fingers[id])
+        if pointing: # The next frame brings the tip of the finger to the button.
+            skeleton.force_update_all_bone_transforms()
+            state.finger=skeleton.get_bone_global_pose(skeleton.find_bone("index_03_"+side))*Vector3(0,.022,0)-skeleton.get_bone_global_pose(skeleton.find_bone("hand_"+side)).origin
     skeleton.force_update_all_bone_transforms()
 
 func orient_palm(side: String,weight: float) -> void:
@@ -236,7 +271,7 @@ func orient_palm(side: String,weight: float) -> void:
     var pose:=skeleton.get_bone_global_pose(hand)
     var original:=pose.basis.get_rotation_quaternion()
     var forward:=(skeleton.get_bone_global_pose(middle).origin-pose.origin).normalized()
-    var desired:=Vector3(0,-.2,1).normalized()
+    var desired:=AHEAD
     var turn:=Basis(Quaternion(forward,desired))
     var across:=turn*(skeleton.get_bone_global_pose(pinky).origin-skeleton.get_bone_global_pose(index).origin)
     across=(across-desired*across.dot(desired)).normalized()

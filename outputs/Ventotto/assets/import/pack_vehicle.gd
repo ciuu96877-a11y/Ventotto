@@ -38,6 +38,7 @@ const FITTINGS := [
     ["aisle floor",Shapes.GLOSS,Color(.030,.026,.022),0.0],
 ]
 const NEAR := 4.4 # From here on, along the tram, the driver sees things from near.
+const LONG := ["Fittings","Acciaio levigato"] # So much of these that what lies behind the driver is a mesh of its own.
 const ROD := 180 # Corners in the triangles of a round bar: 16 sides and its ends, long in Y.
 const CHINK := .0092 # The model leaves this much between the boards of a door: one could look through.
 
@@ -66,11 +67,13 @@ func _post_import(scene: Node) -> Object:
         part.free()
     var around := walls(groups)
     for key: Array in groups:
-        var merged := MeshInstance3D.new()
-        merged.name = key[1]
-        merged.mesh = fittings(groups[key],key[0].position,around) if key[1]=="Fittings" else merge(groups[key])
-        key[0].add_child(merged)
-        merged.owner = scene
+        var made: Shapes = fittings(groups[key],key[0].position,around) if key[1]=="Fittings" else null
+        for side: int in ([-1,1] if key[0]==scene and key[1] in LONG else [0]):
+            var merged := MeshInstance3D.new()
+            merged.name = key[1]+(" ahead" if side>0 else "")
+            merged.mesh = made.mesh(load(CabParts.MATERIAL),true,side) if made else merge(groups[key],side)
+            key[0].add_child(merged)
+            merged.owner = scene
     return scene
 
 func tagged(part: Node,starts: Array) -> bool:
@@ -106,7 +109,7 @@ func walls(groups: Dictionary) -> PackedVector3Array:
 
 ## Wood, brass, iron and the floor. The model has plain blocks for most of it; here each becomes a piece with rounded,
 ## worn edges, grain along it and shade in its corners. `origin`: where the door leaf is that the pieces belong to.
-func fittings(pieces: Array,origin: Vector3,around: PackedVector3Array) -> ArrayMesh:
+func fittings(pieces: Array,origin: Vector3,around: PackedVector3Array) -> Shapes:
     var s := Shapes.new()
     s.dice.seed = pieces.size()+int(origin.z*10.0)
     for piece: Dictionary in pieces:
@@ -137,9 +140,9 @@ func fittings(pieces: Array,origin: Vector3,around: PackedVector3Array) -> Array
     for i in s.points.size(): s.points[i] -= origin
     for i in s.casts.size(): s.casts[i] -= origin
     print("Fittings: %d triangles, %d for their shadow" % [s.indices.size()/3,s.casts.size()/3])
-    return s.mesh(load(CabParts.MATERIAL),true)
+    return s
 
-func merge(pieces: Array) -> ArrayMesh:
+func merge(pieces: Array,side: int) -> ArrayMesh:
     var points := PackedVector3Array()
     var normals := PackedVector3Array()
     var tangents := PackedFloat32Array()
@@ -169,7 +172,7 @@ func merge(pieces: Array) -> ArrayMesh:
     # Not compressed: over the length of the tram 16-bit positions drift by 0.1 mm, and where two materials
     # lie in one plane the other one would come out on top.
     var full := ImporterMesh.new()
-    full.add_surface(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},pieces[0].material)
+    full.add_surface(Mesh.PRIMITIVE_TRIANGLES,Shapes.half(arrays,side) if side else arrays,[],{},pieces[0].material)
     full.generate_lods(60.0,25.0,[])
     var mesh := full.get_mesh()
     mesh.shadow_mesh = bare(full)

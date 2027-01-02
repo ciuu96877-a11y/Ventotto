@@ -14,7 +14,7 @@ features:
   - name: Розклад
     page: features/route/timetable.md
     links: [README.md]
-    code: [outputs/Ventotto/timetable.gd, outputs/Ventotto/main.gd, outputs/Ventotto/shift.gd, outputs/Ventotto/display.gd]
+    code: [outputs/Ventotto/timetable.gd, outputs/Ventotto/main.gd, outputs/Ventotto/shift.gd, outputs/Ventotto/display.gd, art/cab_textures.py]
     tests: []
   - name: Обмеження швидкості і повороти
     page: features/route/speed-limits.md

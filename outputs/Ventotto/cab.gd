@@ -14,9 +14,15 @@ const CONTROLS = {
     "radio":Vector3(-.44,2.06,6.40),
 }
 
+const MORNING := 8*3600.0 # The shift begins at eight, as the timetable on the clipboard says: art/cab_textures.py prints it.
+
 var controls := CONTROLS
 var pivots := {}
-var lights := {}
+var needles := {"speed":-2.17,"pressure":-2.17,"amps":-2.17} # Where they would stand if nothing shook.
+var shaking := 0.0
+var lit := Vector3.ZERO # How brightly shine: the mains lamp, the lamp of the doors, the scale of the radio.
+var wanted_light := Vector3.ZERO
+var look: ShaderMaterial # Of everything in the cab and of all wood in the tram.
 var wiper_phase := 0.0
 var cabin: Node3D
 var gate: Node3D # The half-door in the partition between the cab and the saloon.
@@ -28,13 +34,11 @@ func setup() -> void:
     add_child(cabin)
     for key in ["traction","brake","reverser","master","wiper"]:
         pivots[key] = cabin.find_child("CTRL_"+key,true,false)
-    for key in ["speed","pressure","amps"]:
-        pivots[key] = cabin.find_child("NEEDLE_"+key,true,false)
-    for key in ["master","doors"]:
-        var l := cabin.find_child("LAMP_"+key,true,false) as MeshInstance3D
-        var mat := l.get_active_material(0).duplicate() as StandardMaterial3D
-        l.material_override = mat
-        lights[key] = mat
+    for key in needles: pivots[key] = cabin.find_child("NEEDLE_"+key,true,false)
+    for key in ["hour","minute","second"]: pivots[key] = cabin.find_child("CLOCK_"+key,true,false)
+    gate = cabin.find_child("GATE",true,false)
+    look = (cabin.get_node("Cab") as MeshInstance3D).mesh.surface_get_material(0)
+    look.set_shader_parameter("lit",lit)
     var bounce := OmniLight3D.new()
     bounce.light_energy = .35
     bounce.light_color = Color("#ffe2b8")
@@ -44,107 +48,13 @@ func setup() -> void:
     bounce.position = Vector3(.10,2.76,5.55)
     saloon_lamps.append(bounce)
 
-## The model has one solid panel and a rail right across the aisle. Split both at GATE_POST: the part
-## towards the front door swings into the cab on the post by the bench.
-const GATE_POST := .07
-const GATE_HINGE := .645
-
-func hang_gate(detail: Node3D) -> void:
-    gate = Node3D.new()
-    add_child(gate)
-    gate.position = Vector3(GATE_HINGE,0,4.83)
-    for node: MeshInstance3D in detail.find_children("*","MeshInstance3D",true,false):
-        var tag := str(node.name).to_lower()
-        if "oak" in tag: split_piece(node,AABB(Vector3(-.70,1.05,4.78),Vector3(1.40,.82,.10)))
-        elif "brass fittings" in tag: split_piece(node,AABB(Vector3(-.66,1.97,4.80),Vector3(1.32,.08,.06)))
-    var brass := StandardMaterial3D.new()
-    brass.albedo_color = Color("#a9803c")
-    brass.metallic = .8
-    brass.roughness = .36
-    for post: Array in [[self,GATE_POST-.012,1.08,2.05,4.83],[gate,GATE_POST+.05-GATE_HINGE,1.82,2.0,0.0],[gate,-.05,1.82,2.0,0.0]]:
-        var bar := MeshInstance3D.new()
-        var shape := CylinderMesh.new()
-        shape.top_radius = .013
-        shape.bottom_radius = .013
-        shape.height = post[3]-post[2]
-        shape.radial_segments = 12
-        shape.rings = 1
-        bar.mesh = shape
-        bar.material_override = brass
-        (post[0] as Node3D).add_child(bar)
-        bar.position = Vector3(post[1],(post[2]+post[3])*.5,post[4])
-
-## Takes the triangles inside `box` out of a merged mesh and puts them back as a fixed part and a gate part.
-func split_piece(node: MeshInstance3D,box: AABB) -> void:
-    var here := global_transform.affine_inverse()*node.global_transform if node.is_inside_tree() else node.transform
-    var arrays := node.mesh.surface_get_arrays(0)
-    var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-    var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-    var kept := PackedInt32Array()
-    var taken := PackedInt32Array()
-    for i in range(0,indices.size(),3):
-        var inside := true
-        for k in 3: inside = inside and box.has_point(here*points[indices[i+k]])
-        for k in 3: (taken if inside else kept).append(indices[i+k])
-    if taken.is_empty(): return
-    var material := node.material_override if node.material_override!=null else node.get_active_material(0)
-    arrays[Mesh.ARRAY_INDEX] = kept
-    var rest := ArrayMesh.new()
-    rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-    rest.surface_set_material(0,node.mesh.surface_get_material(0))
-    node.mesh = rest
-    var left := INF
-    var right := -INF
-    for i in taken:
-        var x := (here*points[i]).x
-        left = minf(left,x)
-        right = maxf(right,x)
-    for part: Array in [[self,left,GATE_POST-.02,Vector3.ZERO],[gate,GATE_POST+.005,GATE_HINGE-.01,gate.position]]:
-        var tool := SurfaceTool.new()
-        tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-        for i in taken:
-            var p := here*points[i]
-            p.x = remap(p.x,left,right,part[1],part[2])
-            if arrays[Mesh.ARRAY_TEX_UV]!=null: tool.set_uv(arrays[Mesh.ARRAY_TEX_UV][i])
-            tool.set_normal((here.basis*arrays[Mesh.ARRAY_NORMAL][i]).normalized())
-            tool.add_vertex(p-(part[3] as Vector3))
-        tool.generate_tangents()
-        var piece := MeshInstance3D.new()
-        piece.mesh = tool.commit()
-        piece.material_override = material
-        (part[0] as Node3D).add_child(piece)
-
 ## The gate swings out of the way of whoever is passing and falls shut behind them.
 func swing_gate(wanted: bool,dt: float) -> void:
-    if gate==null: return
     gate_open = move_toward(gate_open,1.0 if wanted else 0.0,dt*(3.2 if wanted else 1.6))
     gate.rotation.y = smoothstep(0.0,1.0,gate_open)*1.52
 
-func finish_interior(tram: Node3D) -> void:
-    var detail := preload("res://assets/interior/details.glb").instantiate()
-    add_child(detail)
-    var oak: StandardMaterial3D
-    var upholstery: StandardMaterial3D
-    for node: MeshInstance3D in cabin.find_children("*","MeshInstance3D",true,false):
-        var m := node.get_active_material(0)
-        if m is StandardMaterial3D:
-            if m.resource_name.begins_with("Quercia") and oak == null:
-                oak=m.duplicate()
-                oak.uv1_triplanar=false
-                oak.uv1_scale=Vector3.ONE
-                oak.normal_scale=0.12
-                oak.roughness=0.42
-            if m.resource_name.begins_with("Cuio") and upholstery == null: upholstery=m
-    if oak != null:
-        for node: MeshInstance3D in tram.find_children("*","MeshInstance3D",true,false):
-            for surface in node.mesh.get_surface_count():
-                var m := node.get_active_material(surface)
-                if m != null and m.resource_name.begins_with("Rovere"):
-                    node.set_surface_override_material(surface,oak)
-        for node: MeshInstance3D in detail.find_children("*","MeshInstance3D",true,false):
-            if "oak" in str(node.name).to_lower(): node.material_override=oak
-            if "upholstery" in str(node.name).to_lower() and upholstery != null: node.material_override=upholstery
-    hang_gate(detail)
+func finish_interior() -> void:
+    add_child(preload("res://assets/interior/details.glb").instantiate())
     for z in [-4.8,-2.4,0.0,2.4,4.5]:
         var light := OmniLight3D.new()
         light.position=Vector3(0,2.70,z)
@@ -177,25 +87,38 @@ func read_controls(view: Camera3D) -> String:
             hit = key
     return hit
 
-func glow(key: String,enabled: bool,color: Color) -> void:
-    var m: StandardMaterial3D = lights[key]
-    m.emission_enabled = enabled
-    m.emission = color
-    m.emission_energy_multiplier = 1.4
+## Lamps of the cab: 0 the mains, 1 the doors, 2 the radio. They warm up and go out as bulbs do.
+func glow(which: int,enabled: bool) -> void:
+    wanted_light[which] = 1.0 if enabled else 0.0
 
 func update_instruments(dt: float,speed: float,pressure: float,amps: float,traction: int,brake: int,reverser: int,master: bool,doors: bool,wiper: bool) -> void:
-    for value in [["speed",speed/60.0],["pressure",pressure/6.0],["amps",amps/400.0]]:
-        var needle: Node3D = pivots[value[0]]
-        needle.rotation.z = lerpf(needle.rotation.z,-2.17+4.34*clampf(value[1],0,1),minf(dt*12,1))
+    # The needles shake with the tram: the speedometer the faster it goes, the ammeter the harder it pulls.
+    shaking += dt
+    var i := 0
+    for value: Array in [["speed",speed/60.0,speed*.00042],["pressure",pressure/6.0,.0015+speed*.00010],["amps",amps/400.0,amps*.00009]]:
+        var key: String = value[0]
+        needles[key] = lerpf(needles[key],-2.17+4.34*clampf(value[1],0.0,1.0),minf(dt*12.0,1.0))
+        pivots[key].rotation.z = needles[key]+(sin(shaking*(47.0+i*9.0))*.6+sin(shaking*(71.0-i*13.0)+i)*.4)*value[2]
+        i += 1
     var controller: Node3D = pivots["traction"]
     var valve: Node3D = pivots["brake"]
     controller.rotation.y = lerpf(controller.rotation.y,-.70+traction*.235,minf(dt*14,1))
     valve.rotation.y = lerpf(valve.rotation.y,.53-brake*.27,minf(dt*14,1))
     pivots["reverser"].rotation.y = reverser*.43
     pivots["master"].rotation.y = 1.12 if master else 0
-    glow("master",master,Color("#96bf68"))
-    glow("doors",doors,Color("#ffba60"))
+    glow(0,master)
+    glow(1,doors)
+    if lit!=wanted_light:
+        for k in 3: lit[k] = move_toward(lit[k],wanted_light[k],dt*7.0)
+        look.set_shader_parameter("lit",lit)
     if wiper or wiper_phase>0.0:
         wiper_phase = fmod(wiper_phase+dt*3.2,TAU)
         if not wiper and wiper_phase<dt*3.3: wiper_phase = 0
     pivots["wiper"].rotation.z = -.40+(1-cos(wiper_phase))*.61
+
+## The clock on the panel. `seconds`: how long the run has been going on.
+func tell_time(seconds: float) -> void:
+    var now := MORNING+seconds
+    pivots.hour.rotation.z = TAU*now/43200.0
+    pivots.minute.rotation.z = TAU*fmod(now,3600.0)/3600.0
+    pivots.second.rotation.z = TAU*floorf(fmod(now,60.0)*5.0)/300.0 # A balance wheel: five steps a second.

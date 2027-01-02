@@ -215,7 +215,7 @@ func _ready() -> void:
     cab = Cab.new()
     vehicle.add_child(cab)
     cab.setup()
-    cab.finish_interior(model)
+    cab.finish_interior()
     view = Camera3D.new()
     vehicle.add_child(view)
     view.position = SEAT_EYE
@@ -1269,6 +1269,7 @@ func _physics_process(dt: float) -> void:
         audio_motor.volume_db = -60.
     var amps := throttle*70.0 if traction_allowed() else 0.
     cab.update_instruments(dt,absf(velocity)*3.6,pressure*6.,amps,throttle,brake,reverser,master,doors_open,wiper)
+    cab.tell_time(clock)
     encounters.tick(dt)
     ui.refresh(self)
 

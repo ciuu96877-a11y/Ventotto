@@ -8,7 +8,6 @@ const STATIONS := [
     ["Рейка FM","104.7",[["last_tram","Останній трамвай"],["square_dance","Площа танцює"]]],
     ["Джаз-депо","92.1",[["coffee_swing","Кава на Вірменській"],["empty_tram_blues","Блюз порожнього вагона"]],"jazz"],
 ]
-const PLACE := Vector3(-.44,1.992,6.455) # On top of the instrument case, to the driver's right.
 const LOUDNESS := -7.0
 const DUCK := -13.0 # While somebody speaks the music steps back.
 const TUNING := .45 # Seconds of noise between stations.
@@ -25,15 +24,12 @@ var start_from := 0.0
 var on_air: Array[float] = [] # Where each station's programme is now: they keep playing while not listened to.
 var music: AudioStreamPlayer3D
 var hiss: AudioStreamPlayer3D
-var dial: StandardMaterial3D
-var digits: Label3D
-var needle: MeshInstance3D
+var needle: Node3D # On the scale. The set itself belongs to the cab: assets/import/cab_parts.gd builds it.
 
 func setup(owner_game: Node3D) -> void:
     game = owner_game
-    position = PLACE
-    rotation.y = PI-.42 # Turned towards the driver.
-    build()
+    needle = game.cab.cabin.find_child("NEEDLE_radio",true,false)
+    transform = needle.get_parent_node_3d().transform # The sound comes from where the set stands.
     music = speaker()
     hiss = speaker()
     hiss.stream = load("res://assets/radio/tuning.mp3")
@@ -48,48 +44,6 @@ func speaker() -> AudioStreamPlayer3D:
     out.attenuation_filter_cutoff_hz = 9000.0
     add_child(out)
     return out
-
-func block(size: Vector3,at: Vector3,color: Color,metal := 0.0,rough := .6) -> MeshInstance3D:
-    var node := MeshInstance3D.new()
-    var shape := BoxMesh.new()
-    shape.size = size
-    node.mesh = shape
-    var paint := StandardMaterial3D.new()
-    paint.albedo_color = color
-    paint.metallic = metal
-    paint.roughness = rough
-    node.material_override = paint
-    node.position = at
-    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    add_child(node)
-    return node
-
-## A small valve set of the tram's own age: walnut case, cloth grille, lit dial and two brass knobs.
-func build() -> void:
-    block(Vector3(.27,.135,.10),Vector3(0,.0675,0),Color("#5a3822"),0.0,.42)
-    block(Vector3(.28,.012,.11),Vector3(0,.141,0),Color("#6d4629"),0.0,.38)
-    block(Vector3(.118,.096,.004),Vector3(-.066,.068,.051),Color("#a98d5f"),0.0,.95)
-    for i in 5: block(Vector3(.118,.004,.006),Vector3(-.066,.032+i*.018,.053),Color("#4a2d1b"),0.0,.5)
-    var glass := block(Vector3(.112,.046,.004),Vector3(.063,.090,.051),Color("#2a2119"),0.0,.25)
-    dial = glass.material_override
-    needle = block(Vector3(.0022,.017,.002),Vector3(.063,.075,.054),Color("#c8402a"))
-    digits = Label3D.new()
-    digits.font_size = 48
-    digits.pixel_size = .00046
-    digits.outline_size = 0
-    digits.modulate = Color("#3a2410")
-    digits.position = Vector3(.063,.097,.0545)
-    add_child(digits)
-    for side in [-1.0,1.0]:
-        var knob := block(Vector3.ONE,Vector3(.063+side*.034,.036,.058),Color("#b98f45"),.75,.35)
-        var turned := CylinderMesh.new()
-        turned.top_radius = .0125
-        turned.bottom_radius = .014
-        turned.height = .016
-        turned.radial_segments = 20
-        turned.rings = 1
-        knob.mesh = turned
-        knob.rotation.x = PI*.5
 
 func on() -> bool:
     return station>=0
@@ -182,9 +136,5 @@ func fall_silent() -> void:
     show_dial()
 
 func show_dial() -> void:
-    dial.emission_enabled = on()
-    dial.albedo_color = Color("#e8b867") if on() else Color("#2a2119")
-    dial.emission = Color("#f0a848")
-    dial.emission_energy_multiplier = .85
-    digits.text = STATIONS[station][1] if on() else ""
+    game.cab.glow(2,on())
     needle.position.x = .063+(remap(float(STATIONS[station][1]),90.0,107.0,-.05,.05) if on() else -.05)

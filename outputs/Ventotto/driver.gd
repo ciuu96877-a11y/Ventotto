@@ -65,8 +65,8 @@ func setup() -> void:
     disc.radial_segments = 16
     disc.rings = 1
     var shade := StandardMaterial3D.new()
-    shade.albedo_color = Color("#17120f")
-    shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    shade.albedo_color = Color("#3d443d") # Like the jacket: over the shoulder one sees a collar, not a hole.
+    shade.roughness = 1.0
     disc.material = shade
     collar = MeshInstance3D.new()
     collar.mesh = disc

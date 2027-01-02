@@ -56,6 +56,7 @@ void fragment() {
         metal = .25;
         open = mix(.55,1.0,smoothstep(.2,1.2,at.y));
     } else if (!outside) { // Inside: yellowed by smoke and lamps, rubbed by shoulders, here and there chipped by a bag.
+        if (part==BODY) body = vec3(.150,.088,.050); // Below the windows brown, whatever the colour outside.
         float smoke = smoothstep(1.2,2.9,at.y)*.55+smoothstep(.35,.70,broad.b)*.45;
         body *= mix(vec3(1.0),vec3(.90,.82,.66),smoke*.75)*(.88+.18*broad.g);
         if (!flat_) body *= 1.0-.13*smoothstep(.52,.74,texture(grain,vec2(uv.x*1.3,uv.y*.11)).g)*smoothstep(.38,.60,broad.a); // Damp has run down from the windows.

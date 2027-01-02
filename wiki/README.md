@@ -22,4 +22,4 @@
 
 ## Базовий коміт
 
-Вікі написана за кодом коміту `091929a` (Prepare the picture again when the quality changes).
+Вікі написана за кодом коміту `b576405` (Fix what an independent review of the new cab found).

@@ -14,7 +14,7 @@ features:
   - name: Розклад
     page: features/route/timetable.md
     links: [README.md]
-    code: [outputs/Ventotto/timetable.gd, outputs/Ventotto/main.gd, outputs/Ventotto/shift.gd, outputs/Ventotto/display.gd, art/cab_textures.py]
+    code: [outputs/Ventotto/timetable.gd, outputs/Ventotto/main.gd, outputs/Ventotto/shift.gd, outputs/Ventotto/display.gd, outputs/Ventotto/cab.gd, outputs/Ventotto/assets/import/cab_parts.gd, art/cab_textures.py]
     tests: []
   - name: Обмеження швидкості і повороти
     page: features/route/speed-limits.md
@@ -34,5 +34,5 @@ features:
   - name: Погода, дощ і калюжі
     page: features/route/rain.md
     links: [README.md, outputs/Ventotto/display.gd]
-    code: [outputs/Ventotto/weather.gd, outputs/Ventotto/route.gd, outputs/Ventotto/main.gd, outputs/Ventotto/rail_dynamics.gd, outputs/Ventotto/display.gd, outputs/Ventotto/rain_world.gdshader, outputs/Ventotto/rain_glass.gdshaderinc, outputs/Ventotto/rain_glass.gdshader, outputs/Ventotto/rain_glass_web.gdshader, outputs/Ventotto/rain_splash.gdshader, outputs/Ventotto/mirror.gd, outputs/Ventotto/mirror_smear.gdshader, outputs/Ventotto/street.gdshader, outputs/Ventotto/street_light.gdshaderinc, outputs/Ventotto/sky.gdshader, outputs/Ventotto/halo.gdshader, outputs/Ventotto/tram.gdshader, outputs/Ventotto/cab.gd]
+    code: [outputs/Ventotto/weather.gd, outputs/Ventotto/route.gd, outputs/Ventotto/main.gd, outputs/Ventotto/rail_dynamics.gd, outputs/Ventotto/display.gd, outputs/Ventotto/rain_world.gdshader, outputs/Ventotto/rain_glass.gdshaderinc, outputs/Ventotto/rain_glass.gdshader, outputs/Ventotto/rain_glass_web.gdshader, outputs/Ventotto/rain_splash.gdshader, outputs/Ventotto/mirror.gd, outputs/Ventotto/mirror_smear.gdshader, outputs/Ventotto/street.gdshader, outputs/Ventotto/street_light.gdshaderinc, outputs/Ventotto/sky.gdshader, outputs/Ventotto/halo.gdshader, outputs/Ventotto/tram.gdshader, outputs/Ventotto/cab.gd, outputs/Ventotto/cab.gdshader]
     tests: []

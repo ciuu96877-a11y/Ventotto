@@ -11,6 +11,7 @@ const RIM := .007 # Wear reaches this far from an edge.
 const ROUND := .6 # Rods and pipes throw a shadow as thin as this: a thick one would fall on the rod itself, in stripes.
 const SMALL := .012 # Half the length of what is too small to throw a shadow.
 const SEAT := 5.42 # Further back along the tram than this nothing is seen while the driver looks ahead.
+const LIGHTEST := 1.25 # Wood may be this much lighter than oak. A corner holds no colour over 1, so cab.gdshader multiplies by it.
 
 var at := Transform3D.IDENTITY
 var kind := WOOD
@@ -56,7 +57,8 @@ func add(p: Vector3,n: Vector3,uv: Vector2,edge := 0.0) -> void:
     normals.append((at.basis*n).normalized())
     uvs.append(uv)
     uvs2.append(Vector2(kind,rub))
-    colors.append(Color(tint.r,tint.g,tint.b,own))
+    var most := LIGHTEST if kind==WOOD else 1.0
+    colors.append(Color(tint.r/most,tint.g/most,tint.b/most,own))
     edges.append(edge*wear)
 
 ## A triangle turned the right way round: the front of a face is where its normals point.
@@ -512,8 +514,8 @@ func picture(name: String,w: float,h: float,y := 0.0,bulge := 0.0) -> void:
             add(Vector3((u-.5)*w,y+lift,(v-.5)*h),n,Vector2(box_[0]+u*box_[2],box_[1]+v*box_[3]))
     grid(first,rows,columns)
 
-## A round piece of it, or the ring between two distances from the middle. Under a DIAL lies domed glass: there
-## the corners know how far from the middle they are.
+## A round piece of it, or the ring between two distances from the middle. Over a DIAL lies domed glass: there
+## the corners know how far from the middle they are, and the normals are those of the dome.
 func disc(name: String,r: float,y := 0.0,hole := 0.0,steps := 40) -> void:
     fresh(.05)
     var box_: Array = prints[name]
@@ -522,7 +524,8 @@ func disc(name: String,r: float,y := 0.0,hole := 0.0,steps := 40) -> void:
         var far := lerpf(hole,r,k/3.0)
         for s in steps+1:
             var out := Vector2.from_angle(TAU*s/steps)*far
-            add(Vector3(out.x,y,out.y),Vector3.UP,Vector2(box_[0]+(.5+out.x/r*.5)*box_[2],box_[1]+(.5+out.y/r*.5)*box_[3]),far/r if kind==DIAL else 0.0)
+            var edge := far/r if kind==DIAL else 0.0
+            add(Vector3(out.x,y,out.y),(Vector3.UP+Vector3(out.x,0,out.y)/r*(.10+.34*edge)*signf(edge)).normalized(),Vector2(box_[0]+(.5+out.x/r*.5)*box_[2],box_[1]+(.5+out.y/r*.5)*box_[3]),edge)
     grid(first,4,steps+1)
 
 func nut(r: float,h: float) -> void:
@@ -711,8 +714,8 @@ static func on_side(a: Vector3,b: Vector3,c: Vector3,side: int) -> bool:
     return (maxf(a.z,maxf(b.z,c.z))>SEAT)==(side>0)
 
 ## What the depth and shadow passes draw instead: bare places without any detail. All of it lies a little inside the
-## real shapes: outside them it would punch holes into the picture. It needs as many LODs as the full mesh has, and
-## Godot takes only those that are shorter than the whole: they miss one triangle.
+## real shapes: outside them it would punch holes into the picture. For a mesh that is far away the renderer takes the
+## LOD of this one but the number of corners from the full one, so here stand the LODs of the full mesh itself.
 func shadow(full: ImporterMesh,side := 0) -> ArrayMesh:
     if casts.is_empty(): return null
     var places := {}
@@ -720,12 +723,25 @@ func shadow(full: ImporterMesh,side := 0) -> ArrayMesh:
     for i in range(0,casts.size(),3):
         if side and not on_side(casts[i],casts[i+1],casts[i+2],side): continue
         for k in 3: order.append(places.get_or_add(casts[i+k].snapped(Vector3.ONE*.0001),places.size()))
-    var lods := {}
-    for i in full.get_surface_lod_count(0): lods[full.get_surface_lod_size(0,i)] = order.slice(0,-3)
+    var corners: PackedVector3Array = full.get_surface_arrays(0)[Mesh.ARRAY_VERTEX]
+    var lods: Array[PackedInt32Array] = []
+    for i in full.get_surface_lod_count(0):
+        lods.append(PackedInt32Array())
+        for k in full.get_surface_lod_indices(0,i): lods[i].append(places.get_or_add(corners[k],places.size()))
     var arrays := []
     arrays.resize(Mesh.ARRAY_MAX)
     arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(places.keys())
     arrays[Mesh.ARRAY_INDEX] = order
     var out := ArrayMesh.new()
-    out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],lods)
+    out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+    # add_surface_from_arrays() refuses a LOD with more corners than the whole has, so they go in as a file holds them.
+    var stored: Array = out.get("_surfaces")
+    stored[0].lods = []
+    for i in lods.size():
+        var bytes := lods[i].to_byte_array()
+        if places.size()<=65536: # Then a corner takes two bytes.
+            bytes.resize(lods[i].size()*2)
+            for k in lods[i].size(): bytes.encode_u16(k*2,lods[i][k])
+        stored[0].lods.append_array([full.get_surface_lod_size(0,i),bytes])
+    out.set("_surfaces",stored)
     return out

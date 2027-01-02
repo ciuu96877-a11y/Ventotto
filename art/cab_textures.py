@@ -245,24 +245,23 @@ def timetable(x, y, w, h):
     names = re.findall(r'"([^"]+)"', re.search(r'const NAMES := \[([^\]]+)\]', route).group(1))
     piece, draw, where = place('timetable', x, y, w, h)
     draw.rectangle([0, 0, w * FINE, h * FINE], fill=(240, 233, 214))
-    write(draw, w / 2, 34, 'РОЗКЛАД РУХУ', font('courbd.ttf', 27), spread=1)
-    write(draw, w / 2, 62, 'маршрут Т01 · вагон 1565', font('cour.ttf', 16))
-    left, right, top, row = 22, w - 22, 92, 36
-    for line in range(len(names) + 2):
+    write(draw, w / 2, 27, 'РОЗКЛАД РУХУ', font('courbd.ttf', 28), spread=1)
+    write(draw, w / 2, 53, 'маршрут Т01 · вагон 1565', font('courbd.ttf', 15))
+    # The times are large: the driver reads them from the seat, a metre away.
+    left, right, top, row, wide = 14, w - 14, 70, 44, 116
+    for line in range(len(names) + 1):
         ly = top + row * line
         draw.line([left * FINE, ly * FINE, right * FINE, ly * FINE], fill=(96, 90, 80), width=FINE)
-    for lx in (left, right - 66, right):
-        draw.line([lx * FINE, top * FINE, lx * FINE, (top + row * (len(names) + 1)) * FINE], fill=(96, 90, 80), width=FINE)
-    write(draw, left + 8, top + row / 2, 'Зупинка', font('courbd.ttf', 16), anchor='lm')
-    write(draw, right - 33, top + row / 2, 'Час', font('courbd.ttf', 16))
+    for lx in (left, right - wide, right):
+        draw.line([lx * FINE, top * FINE, lx * FINE, (top + row * len(names)) * FINE], fill=(96, 90, 80), width=FINE)
     total = 0
     for i, stop in enumerate(names):
         if i: total += plan[i - 1] + 30  # Half a minute goes by while people get off and on.
-        ly = top + row * (i + 1.5)
-        write(draw, left + 8, ly, stop, font('cour.ttf', 15.5 if len(stop) < 20 else 13.8), anchor='lm')
-        write(draw, right - 8, ly, by_the_clock(total), font('courbd.ttf', 16), anchor='rm')
-    write(draw, left, h - 46, 'Гальмуй завчасно. Двері —', font('segoesc.ttf', 17), (44, 62, 120), anchor='lm')
-    write(draw, left, h - 22, 'тільки коли вагон стоїть!', font('segoesc.ttf', 17), (44, 62, 120), anchor='lm')
+        ly = top + row * (i + .5)
+        room = right - wide - left - 17
+        write(draw, left + 7, ly, stop, font('courbd.ttf', min(18, room / (.6 * len(stop)))), anchor='lm')
+        write(draw, right - wide / 2, ly + 1, by_the_clock(total), font('courbd.ttf', 43))
+    write(draw, left + 4, h - 23, 'Двері — коли вагон стоїть!', font('segoesc.ttf', 18), (44, 62, 120), anchor='lm')
     stain = [(w - 118) * FINE, (h - 104) * FINE, (w - 8) * FINE, (h + 6) * FINE]
     over = Image.new('L', piece.size, 0)
     ImageDraw.Draw(over).ellipse(stain, outline=120, width=5 * FINE)
@@ -329,13 +328,14 @@ def card(x, y, w, h):
 
 
 def printed():
-    dial('speed', 0, 60, 10, 2, 'КМ/ГОД', 'ШВИДКІСТЬ', 50)
-    dial('pressure', 512, 6, 1, .25, 'БАР', 'ТИСК У ГАЛЬМАХ', 5)
-    dial('amps', 1024, 400, 100, 20, 'А', 'СТРУМ ДВИГУНА', 320)
+    # Red begins above anything that a right drive needs: limits go up to 53 km/h, the motor takes 350 A at most.
+    dial('speed', 0, 60, 10, 2, 'КМ/ГОД', 'ШВИДКІСТЬ', 55)
+    dial('pressure', 512, 6, 1, .25, 'БАР', 'ТИСК У ГАЛЬМАХ')
+    dial('amps', 1024, 400, 100, 20, 'А', 'СТРУМ ДВИГУНА', 360)
     clock(1536)
-    # The handles turn about these angles (cab.gd); their knobs hang a little aside, hence the small shares.
-    ring('traction', 0, 512, 304, 6, lambda i: np.pi + .78 - .235 * i, 'ТЯГА', .335)
-    ring('brake', 0, 816, 208, 5, lambda i: np.pi - .45 + .27 * i, 'ГАЛЬМО', .335)
+    # Where the knobs stand: the angles of the handles (cab.gd), and as much again as the knobs hang aside (.08, .095).
+    ring('traction', 0, 512, 304, 6, lambda i: np.pi + .70 + .08 - .235 * i, 'ТЯГА', .335)
+    ring('brake', 0, 816, 208, 5, lambda i: np.pi - .53 - .095 + .27 * i, 'ГАЛЬМО', .335)
     timetable(304, 512, 362, 512)
     calendar(666, 512, 362, 512)
     photo(1028, 512, 416, 300)
@@ -345,7 +345,7 @@ def printed():
     plate('attention', 1444, 512, 604, 112, (150, 30, 24), (244, 234, 214), [('УВАГА', 46, 36, 16), ('НЕ ВІДВОЛІКАЙТЕ ВОДІЯ ПІД ЧАС РУХУ', 27, 80, 2)], (7, 2.6), seed=32, stains=.07)
     plate('maker', 1444, 624, 302, 152, brass, INK, [('C.G.E. · MILANO', 33, 38, 2), ('КОНТРОЛЕР К-35', 25, 79, 1.5), ('600 В · № 1565', 25, 113, 1.5)], (8, 2.4), seed=33)
     plate('danger', 1746, 624, 302, 152, (206, 158, 30), INK, [('НЕ ВІДЧИНЯТИ', 32, 42, 2), ('ВИСОКА НАПРУГА', 30, 82, 1), ('600 В', 33, 120, 3)], (8, 3.0), seed=34)
-    labels = ['МЕРЕЖА', 'ДВЕРІ', 'ФАРА', 'СКЛООЧИСНИК', 'ДЗВІНОК', 'ПІСОК', 'РУЧНЕ ГАЛЬМО', 'ВОГНЕГАСНИК',
+    labels = ['ЖИВЛЕННЯ', 'ДВЕРІ', 'ФАРА', 'СКЛООЧИСНИК', 'ДЗВІНОК', 'ПІСОК', 'РУЧНЕ ГАЛЬМО', 'ВОГНЕГАСНИК',
               'ВПЕРЕД', 'НЕЙТРАЛЬ', 'НАЗАД', 'АВТОМАТ', 'СВІТЛО', 'ПОВІТРЯ', 'УВІМКНЕНО', 'ВИМКНЕНО']
     for i, words in enumerate(labels):
         plate('label_' + words.lower().replace(' ', '_'), 1444 + 151 * (i % 4), 776 + 48 * (i // 4), 151, 48, black, cream,

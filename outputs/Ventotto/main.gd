@@ -34,13 +34,13 @@ const CHAT_PAIRS := 3
 const TOP_SPEED := 17.5
 const WALK_PACE := 1.22 # Ground speed in m/s that the Walk clip covers at normal playback.
 const SEAT_EYE := Vector3(.028,2.29,5.73)
-const STAND_EYE := Vector3(.028,2.54,5.72) # Under the windshield header, which ends at 2.59 m.
+const STAND_EYE := Vector3(.028,2.54,5.80) # Under the windshield header, which ends at 2.59 m.
 const SEAT_PITCH := -.19
-const STAND_SPOT := Vector2(.028,5.46) # Where the driver stands at the controls: x and z in tram space.
+const STAND_SPOT := Vector2(.028,5.59) # Where the driver stands at the controls, between the seat and the table: x and z in tram space.
 const GATEWAY := Vector2(.36,4.83) # The gate in the partition between the saloon and the cab.
 # Floor the driver can walk on: the aisle, the gateway behind the driver's seat, the gap beside
 # it, the cab in front of the seat, and the two door vestibules. Each is [x from, x to, z from, z to].
-const WALKABLE := [[-.32,.32,-6.15,4.60],[.26,.46,4.30,5.0],[.30,.86,4.90,5.55],[-.60,.86,5.40,5.95],[.32,.95,-1.25,-.37],[.32,.95,-6.35,-5.50]]
+const WALKABLE := [[-.32,.32,-6.15,4.60],[.26,.46,4.30,5.0],[.30,.86,4.90,5.65],[-.60,.86,5.57,5.95],[.32,.95,-1.25,-.37],[.32,.95,-6.35,-5.50]]
 static var restart_now := false
 const CAPTIONS := {
     "welcome":"Доброго дня! Сідайте, будь ласка. Це перший трамвай, до залізничного вокзалу. Обережно, тут сходинка.",
@@ -483,6 +483,7 @@ func toggle_camera() -> void:
     if driving: notify("Вид іззовні · миша — огляд" if third_person else "Вид із кабіни")
 
 func update_camera(dt: float) -> void:
+    if paused or derailed or not driving: foot_speed = 0.0
     var forward := vehicle.global_basis.z
     var target_heading := atan2(forward.x, forward.z)
     third_pivot.global_position = third_pivot.global_position.lerp(vehicle.global_position + Vector3.UP * 1.8, 1.0-exp(-dt*9.0))
@@ -625,8 +626,8 @@ func sit_down() -> void:
 
 ## The next point on the way from anywhere in the tram round the seat to the controls.
 func way_back() -> Vector2:
-    if foot.y>=5.42: return STAND_SPOT
-    if foot.y>=4.93 and foot.x>=.36: return Vector2(.40,5.47)
+    if foot.y>=5.57: return STAND_SPOT
+    if foot.y>=4.93 and foot.x>=.36: return Vector2(.40,STAND_SPOT.y)
     if foot.y>=4.50: return Vector2(.40,4.96)
     if absf(foot.x)>.34: return Vector2(0.0,foot.y)
     return Vector2(.28,4.55)
@@ -696,7 +697,7 @@ func step_on_foot(move: Vector2,dt: float) -> void:
 func round_the_seat(step: Vector2) -> Vector2:
     if absf(step.y)<absf(step.x)*.5: return Vector2.ZERO
     var entering := step.y>0.0 and foot.y>4.4 and foot.y<5.05
-    var leaving := step.y<0.0 and foot.y>4.25 and foot.y<5.65
+    var leaving := step.y<0.0 and foot.y>4.25 and foot.y<5.75
     if not entering and not leaving: return Vector2.ZERO
     var lane := .40 if foot.y>4.55 else .29
     return Vector2(clampf(lane-foot.x,-step.length(),step.length()),0)
@@ -745,7 +746,8 @@ func notify(message: String) -> void:
     notice_left = 3.0
 
 func operate(which: String, delta: int) -> void:
-    if cab.controls.has(which): driver.touch_control(which)
+    var held := "brake" if which=="emergency" else which
+    if cab.controls.has(held): driver.touch_control(held)
     match which:
         "traction":
             throttle = clampi(throttle+delta,0,5)
@@ -859,6 +861,8 @@ func simulate_train(dt: float) -> void:
 
 func move_vehicle() -> void:
     vehicle.transform = dynamics.body_frame(line.frame(distance))
+    weather.along = distance
+    weather.follow_tram()
 
 func make_person(index: int,at: Vector3) -> Node3D:
     # Keeping the scenes loaded avoids re-reading a model each time that person reappears.
@@ -1229,6 +1233,7 @@ func _physics_process(dt: float) -> void:
         crash_still_time = crash_still_time + dt if velocity < 0.4 else 0.0
         audio_roll.volume_db = lerpf(-60.0,-23.0,clampf(velocity/12.0,0.0,1.0))
         audio_motor.volume_db = -60.0
+        cab.warm_lamps(dt)
         ui.refresh(self)
         if crash_still_time > 1.4 and derail_time > 3.0:
             shift.interrupt("derailed")
@@ -1268,7 +1273,7 @@ func _physics_process(dt: float) -> void:
         audio_roll.volume_db = -60.
         audio_motor.volume_db = -60.
     var amps := throttle*70.0 if traction_allowed() else 0.
-    cab.update_instruments(dt,absf(velocity)*3.6,pressure*6.,amps,throttle,brake,reverser,master,doors_open,wiper)
+    cab.update_instruments(0.0 if paused else dt,absf(velocity)*3.6,pressure*6.,amps,throttle,brake,reverser,master,doors_open,wiper)
     cab.tell_time(clock)
     encounters.tick(dt)
     ui.refresh(self)

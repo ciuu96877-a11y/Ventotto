@@ -12,15 +12,13 @@ uniform sampler2D boards : filter_linear_mipmap_anisotropic, repeat_enable; // R
 uniform sampler2D prints : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 // Little comes with the corners: on a weak card carrying it over to the pixels costs more than all that pixels do.
-varying vec3 marks; // Shade from things close by, light from the windows, wear of the edge.
-varying float rub;
-varying flat int kind;
+// What a piece is made of is not `flat` either: in the browser on Windows every triangle would take a detour for it.
+varying vec4 marks; // Shade from things close by, light from the windows, wear of the edge; what it is made of and how rubbed.
 
 void vertex() {
-    marks = floor(mod(vec3(UV2.y)/vec3(65536.0,256.0,1.0)+.001,256.0))/255.0;
-    kind = int(UV2.x);
-    rub = fract(UV2.x)/.9;
-    if (kind==HAND && rub>.01) marks.z = length(VERTEX)/rub; // A needle lies under the glass of its dial: the same dome over it.
+    marks = vec4(floor(mod(vec3(UV2.y)/vec3(65536.0,256.0,1.0)+.001,256.0))/255.0,UV2.x+.03);
+    float glass = fract(UV2.x)/.9;
+    if (int(UV2.x)==HAND && glass>.01) marks.z = length(VERTEX)/glass; // A needle lies under the glass of its dial: the same dome over it.
 }
 
 // What is outside a window in this direction, without any detail.
@@ -58,9 +56,10 @@ void fragment() {
     mat3 home = mat3(tram_inverse)*mat3(INV_VIEW_MATRIX); // From the directions of the eye to those of the tram.
     vec3 at = (tram_inverse*vec4(CAMERA_POSITION_WORLD,1.0)).xyz+home*VERTEX;
     vec3 eye = normalize(home*-VERTEX);
-    // Which way the grain runs: there the picture goes on to the right. On domed glass: away from the middle.
-    bool dome = kind==DIAL || kind==HAND;
-    float on = dome ? marks.z : UV.x;
+    int kind = int(marks.w);
+    float rub = (fract(marks.w)-.03)/.9;
+    // Which way the grain runs: there the picture goes on to the right. On a needle: away from the middle of its dial.
+    float on = kind==HAND ? marks.z : UV.x;
     vec3 across = cross(dFdy(VERTEX),NORMAL);
     vec3 t = (across*dFdx(on)+cross(NORMAL,dFdx(VERTEX))*dFdy(on))*sign(dot(dFdx(VERTEX),across));
     vec3 n = home*NORMAL;
@@ -77,7 +76,8 @@ void fragment() {
     vec4 g = texture(grain,place*2.3); // Lumps of 3.5, 2, 1 and 0.3 cm: alpha, red, green, blue.
     vec4 f = texture(grain,place*.41+.3); // The same five times larger.
     vec4 w = texture(boards,kind==WOOD ? UV/vec2(1.2,.8) : vec2(UV.x*.35+own,UV.y*4.5));
-    vec3 ink = texture(prints,UV,-.7).rgb;
+    vec3 ink = vec3(0.0);
+    if (printed) ink = textureGrad(prints,UV,dFdx(UV)*.6,dFdy(UV)*.6).rgb;
 
     vec3 body = COLOR.rgb;
     float rough = .5;
@@ -89,14 +89,16 @@ void fragment() {
 
     if (kind==WOOD) {
         // Oak under many coats of varnish gone amber; where hands and boots have rubbed it off, the bare grey wood.
-        float board = hash(vec2(floor(UV.y*10.0),floor(own*50.0)));
+        body *= 1.25; // See LIGHTEST in cab_shapes.gd.
+        vec3 stain = body;
+        float board = hash(vec2(floor(UV.y*10.0),floor(own*50.0+.01)));
         float tone = clamp((w.r-.68)*1.15+.55+(board-.5)*.20+(f.a-.5)*.14,0.0,1.0);
         vec3 deep = mix(vec3(.098,.046,.019),vec3(.076,.034,.014),board);
         body *= mix(deep,vec3(.470,.262,.112),tone);
         body *= 1.0-.50*w.g;
         float worn = smoothstep(.56,.88,edge*.44+rub*.34+(g.r-.5)*.75+(g.g-.5)*.35+(f.r-.5)*.30);
         vec3 bare = vec3(.36,.245,.145)*(.55+.62*w.r)*(1.0-.62*w.g);
-        body = mix(body,bare*mix(vec3(1.0),COLOR.rgb,.4),worn*.72);
+        body = mix(body,bare*mix(vec3(1.0),stain,.4),worn*.72);
         rough = mix(.20+.16*f.g+.10*g.b,.60,worn*.8);
         float joint = abs(fract(UV.y*10.0+.5)-.5)*.1;
         joint = smoothstep(.0013,.0004,joint)*(1.0-smoothstep(.0006,.0030,fwidth(UV.y)));
@@ -153,11 +155,11 @@ void fragment() {
         rough = mix(.78,.20,rub)+.14*g.r;
         gloss = mix(.25,.5,rub);
         slope = (g.ra-.5)*mix(.10,.016,rub);
-    } else if (dome) {
+    } else if (kind==DIAL || kind==HAND) {
         body = kind==DIAL ? ink*vec3(.80,.77,.70) : COLOR.rgb;
         rough = .05+.05*smoothstep(.45,.9,f.r)+.10*smoothstep(.70,.95,g.a); // The glass in front, with a film of dust on it.
         slope = (f.ar-.5)*.010;
-        slope.x += edge*(.10+.34*edge); // Domed glass: towards the rim it mirrors the windows at the sides.
+        if (kind==HAND) slope.x += edge*(.10+.34*edge); // Domed glass: towards the rim it mirrors the windows at the sides. A dial has it in its normals.
         gloss = .9;
         relief = 0.0; // What lies under the glass is flat.
         if (kind==DIAL) {
@@ -190,7 +192,7 @@ void fragment() {
         rough = .95;
         gloss = .15;
         slope = (g.rg-.5)*.16;
-        body += COLOR.rgb*.9*pow(1.0-abs(dot(n,eye)),3.0); // Its nap catches the light at the edges.
+        body += COLOR.rgb*.9*pow(max(1.0-abs(dot(n,eye)),0.0),3.0); // Its nap catches the light at the edges.
     } else { // Oil paint on pipes.
         float chip = smoothstep(.70,.75,edge*.20+g.r*.52+g.g*.30);
         body *= .74+.30*f.g+.22*g.a;
@@ -221,12 +223,13 @@ void fragment() {
     vec3 miss = at+back*way-vec3(0.0,LAMPS.y,0.0); // By how much the eye, led on by the surface, misses the nearest lamp.
     miss.z = miss.z<5.18 ? (fract(miss.z/2.4+.5)-.5)*2.4 : miss.z-LAMPS.z;
     far = way*way+dot(miss,miss);
-    float tight = .5/(rough*rough*rough*rough+.004);
+    float wide = length(fwidth(back)); // How much one pixel takes in: on a thin rod that is more than a lamp or a house.
+    float tight = .5/(rough*rough*rough*rough+.004+.2*wide*wide);
     float lobe = 1.0+tight*.5*dot(miss,miss)/(way*way);
     vec3 glint = lamp*.85*tight*inversesqrt(far)*max(1.0-far*.128,0.0)/(lobe*lobe);
     IRRADIANCE = vec4((day*sky*turned+warm*(.80+.20*n.y)+shine)*mix(.34,1.0,open),1.0);
     bool glass = relief<.5 || kind==BULB;
-    float haze = max(smoothstep(.16,.42,rough),smoothstep(.015,.045,length(fwidth(back)))); // On a thin rod a house is smaller than a pixel.
+    float haze = max(smoothstep(.16,.42,rough),smoothstep(.015,.045,wide));
     vec3 mirrored = outer ? outside(back)*.8 : room(at,back,rough,glass ? max(haze,.6) : haze);
     if (glass) mirrored *= 1.0+2.5*smoothstep(.45,.95,mirrored.g); // In glass the bright windows stand out.
     RADIANCE = vec4((mirrored+glint)*(relief<.5 ? 1.15 : mix(.18,1.0,open*open)),1.0);

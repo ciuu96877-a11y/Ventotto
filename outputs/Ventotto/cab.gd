@@ -14,6 +14,8 @@ const CONTROLS = {
     "radio":Vector3(-.439,2.040,6.381),
 }
 
+# Where the two handles that go round are held, from the middle they turn on.
+const GRIPS := {"traction":Vector3(.012,.087,-.153),"brake":Vector3(-.013,.022,-.158)}
 const MORNING := 8*3600.0 # The shift begins at eight, as the timetable on the clipboard says: art/cab_textures.py prints it.
 
 var controls := CONTROLS
@@ -74,22 +76,34 @@ func thin_out() -> void:
 func light_up(dusk: float) -> void:
     for lamp in saloon_lamps: lamp.light_energy = lerpf(.30,1.25,dusk)
 
+## Where the hand takes a control.
+func grip(key: String) -> Vector3:
+    return pivots[key].to_global(GRIPS[key]) if GRIPS.has(key) else to_global(controls[key])
+
+## The control in the middle of the screen. A handle answers all the way from its knob to the middle it turns on.
 func read_controls(view: Camera3D) -> String:
     var center := view.get_viewport().get_visible_rect().size*.5
     var nearest := 38.0
     var hit := ""
     for key in controls:
-        var p := to_global(controls[key])
-        if view.is_position_behind(p): continue
-        var pixels := center.distance_to(view.unproject_position(p))
+        var knob := grip(key)
+        var middle: Vector3 = pivots[key].global_position if GRIPS.has(key) else knob
+        if view.is_position_behind(knob) or view.is_position_behind(middle): continue
+        var pixels := center.distance_to(Geometry2D.get_closest_point_to_segment(center,view.unproject_position(knob),view.unproject_position(middle)))
         if pixels<nearest:
             nearest = pixels
             hit = key
     return hit
 
-## Lamps of the cab: 0 the mains, 1 the doors, 2 the radio. They warm up and go out as bulbs do.
+## Lamps of the cab: 0 the mains, 1 the doors, 2 the radio.
 func glow(which: int,enabled: bool) -> void:
     wanted_light[which] = 1.0 if enabled else 0.0
+
+## They warm up and go out as bulbs do.
+func warm_lamps(dt: float) -> void:
+    if lit==wanted_light: return
+    for k in 3: lit[k] = move_toward(lit[k],wanted_light[k],dt*7.0)
+    look.set_shader_parameter("lit",lit)
 
 func update_instruments(dt: float,speed: float,pressure: float,amps: float,traction: int,brake: int,reverser: int,master: bool,doors: bool,wiper: bool) -> void:
     # The needles shake with the tram: the speedometer the faster it goes, the ammeter the harder it pulls.
@@ -108,9 +122,7 @@ func update_instruments(dt: float,speed: float,pressure: float,amps: float,tract
     pivots["master"].rotation.y = 1.12 if master else 0
     glow(0,master)
     glow(1,doors)
-    if lit!=wanted_light:
-        for k in 3: lit[k] = move_toward(lit[k],wanted_light[k],dt*7.0)
-        look.set_shader_parameter("lit",lit)
+    warm_lamps(dt)
     if wiper or wiper_phase>0.0:
         wiper_phase = fmod(wiper_phase+dt*3.2,TAU)
         if not wiper and wiper_phase<dt*3.3: wiper_phase = 0

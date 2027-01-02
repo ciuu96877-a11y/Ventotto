@@ -133,6 +133,7 @@ func woodwork(frames: Array) -> void:
             s.use(s.GLOSS,BLACK)
             s.box(size,.002)
             continue
+        if "Traversa" in name: size.x = 1.40 # Longer, its ends would stick out of the front.
         if "Zoccolo" in name or "Bordo" in name or "Pannello" in name: s.use(s.WOOD,WALNUT)
         else: s.use(s.WOOD,OAK)
         s.box(size,minf(.007,minf(size.x,minf(size.y,size.z))*.25),size.max_axis_index(),2,.12)
@@ -179,7 +180,7 @@ func instruments() -> void:
     # The case: a walnut board in an oak frame, two cheeks and a cover of leather over oak.
     s.use(s.WOOD,WALNUT)
     s.at = panel(-.045,1.800,-.016)
-    s.slab(s.rectangle(1.372,.292,.004,1),.016,.002,0.0,0,1,.030)
+    s.slab(s.rectangle(1.372,.292,.004,1),.016,.002,.002,0,1,.030)
     s.use(s.WOOD,OAK)
     for y: float in [1.668,1.938]:
         s.at = panel(-.045,y,.004)
@@ -211,7 +212,7 @@ func instruments() -> void:
     for which: String in DIALS: gauge(DIALS[which][0],DIALS[which][1],which)
     gauge(CLOCK_AT[0],CLOCK_AT[1],"clock")
     # Lamps, each with its name under it.
-    for lamp: Array in [[.461,"label_мережа",Color(.045,.110,.060),0.0],[.326,"label_двері",Color(.230,.095,.022),.1]]:
+    for lamp: Array in [[.461,"label_живлення",Color(.045,.110,.060),0.0],[.326,"label_двері",Color(.230,.095,.022),.1]]:
         s.at = panel(lamp[0],1.796)
         s.use(s.BRASS,YELLOW_BRASS,.2)
         s.lathe([Vector2(0,0),Vector2(.0255,0),Vector2(.0255,.003),Vector2(.0205,.0048),Vector2(.0200,.0120),Vector2(.0170,.0140),Vector2(.0150,.0125),Vector2(.0150,.004)],.0008)
@@ -275,7 +276,7 @@ func controller() -> void:
     s.use(s.PRINT,Color.WHITE,.85)
     s.disc("traction",.1078,.0092,.040,48)
     s.use(s.BRASS,RED_BRASS,.25)
-    s.lathe([Vector2(.050,.0090),Vector2(.050,.0160),Vector2(.043,.0200),Vector2(.041,.0420),Vector2(.036,.0480),Vector2(.032,.0500),Vector2(.032,.0640),Vector2(0,.0640)],.0015)
+    s.lathe([Vector2(.043,.0090),Vector2(.043,.0160),Vector2(.0395,.0195),Vector2(.0385,.0420),Vector2(.0350,.0480),Vector2(.032,.0500),Vector2(.032,.0640),Vector2(0,.0640)],.0015)
     # A stop on either end of the handle's way.
     for turn: float in [-.70-.20,-.70+1.175+.20]:
         s.at = foot*moved(Vector3(sin(-turn)*.088,.2850,cos(turn)*.088))
@@ -323,7 +324,7 @@ func switches() -> void:
     s.lathe([Vector2(.0300,0),Vector2(.0300,.0030),Vector2(.0265,.0055),Vector2(.0255,.0200),Vector2(.0232,.0225),Vector2(.0205,.0210),Vector2(.0205,.0120)],.001)
     s.use(s.GLOSS,CHERRY,.7)
     s.lathe([Vector2(.0200,.0120),Vector2(.0200,.0430),Vector2(.0195,.0480),Vector2(.0165,.0530),Vector2(.0110,.0565),Vector2(.0050,.0582),Vector2(0,.0586)],.001)
-    for label: Array in [[.056,"label_мережа"],[-.060,"label_двері"]]:
+    for label: Array in [[.056,"label_живлення"],[-.060,"label_двері"]]:
         s.at = foot*moved(Vector3(label[0],.0644,.066))
         plate(label[1],.070,.02225,.0014)
     s.at = foot*moved(Vector3(.056,.0644,-.066))
@@ -363,7 +364,7 @@ func brake_valve() -> void:
     s.use(s.PRINT,Color.WHITE,.85)
     s.disc("brake",.0820,.0122,.026,44)
     s.use(s.BRASS,RED_BRASS,.3)
-    s.lathe([Vector2(.0330,.0120),Vector2(.0330,.0190),Vector2(.0270,.0225),Vector2(.0250,.0430),Vector2(.0220,.0460),Vector2(0,.0460)],.0014)
+    s.lathe([Vector2(.0285,.0120),Vector2(.0285,.0185),Vector2(.0260,.0215),Vector2(.0245,.0430),Vector2(.0220,.0460),Vector2(0,.0460)],.0014)
     # Air comes in on one side and goes to the brakes on the other, in copper pipes with brass unions.
     for side: float in [1.0,-1.0]:
         var port := foot*moved(Vector3(side*.066,.0640,0),Basis(Vector3.BACK,-side*PI*.5))
@@ -498,22 +499,22 @@ func pipes() -> void:
 ## The box for the sign with the route, and the breaker that cuts the current off, over the windshield.
 func over_the_window() -> void:
     var front := Transform3D(Basis(Vector3.LEFT,Vector3.FORWARD,Vector3.DOWN),Vector3(0,2.960,6.552))
-    var corners := PackedVector2Array([Vector2(-1.120,.195),Vector2(1.120,.195)])
+    var corners := PackedVector2Array([Vector2(-.930,.195),Vector2(.930,.195)]) # Further out it would stick through the front, which bends back there.
     for i in 17:
-        var x := 1.120-i*2.240/16.0
+        var x := .930-i*1.860/16.0
         corners.append(Vector2(x,-(3.175-.135*x*x-2.960)))
     s.at = front
     s.use(s.WOOD,OAK)
     s.slab(s.rounded(corners,.004,1),.018,.004,0.0,0,2,.09)
-    s.at = moved(Vector3(0,2.7720,6.625))
-    s.box(Vector3(1.80,.016,.150),.005,0,2)
+    s.at = moved(Vector3(0,2.7640,6.625))
+    s.slab(s.rounded(PackedVector2Array([Vector2(.90,-.075),Vector2(.90,-.005),Vector2(.70,.065),Vector2(-.70,.065),Vector2(-.90,-.005),Vector2(-.90,-.075)]),0.0),.016,.005,.005,0,2)
     s.use(s.WOOD,WALNUT)
     s.at = front*moved(Vector3(0,.0200,.1900))
     s.box(Vector3(1.86,.014,.020),.006,0,3)
     for side: float in [-1.0,1.0]: # Without these one looks past the box at the canvas of the roof from below.
-        s.at = Transform3D(Basis(Vector3.UP,side*.702),Vector3(side*1.030,2.935,6.449))
-        s.use(s.PAINT,CREAM)
-        s.box(Vector3(.290,.150,.010),.001,0,1,0.0,false)
+        s.at = Transform3D(Basis(Vector3.UP,side*.702)*Basis(Vector3.RIGHT,Vector3.FORWARD,Vector3.UP),Vector3(side*1.012,2.860,6.468))
+        s.use(s.PAINT,CREAM,0.0,0.0)
+        s.slab(s.rounded(PackedVector2Array([Vector2(-.1215,0),Vector2(.1215,0),Vector2(.1215,.170-side*.035),Vector2(-.1215,.170+side*.035)]),0.0),.010,.001)
     # Two doors with brass knobs and hinges.
     for side: float in [-1.0,1.0]:
         var door := front*moved(Vector3(side*.555,.018,.045))
@@ -548,7 +549,7 @@ func over_the_window() -> void:
     s.at = front*moved(Vector3(.155,.0345,.005))
     plate("danger",.1180,.0594)
     screws([Vector2(-.053,-.0235),Vector2(.053,-.0235),Vector2(-.053,.0235),Vector2(.053,.0235)],.0028,.0022)
-    for label: Array in [["label_увімкнено",-.055],["label_вимкнено",.062]]:
+    for label: Array in [["label_вимкнено",-.055],["label_увімкнено",.062]]:
         s.at = front*moved(Vector3(-.155,.0345,label[1]))
         plate(label[0],.0860,.02734)
     # Its handle, pulled down towards the driver.
@@ -777,7 +778,7 @@ func radio() -> void:
 func belongings() -> void:
     # Timetable on a board by the window.
     var toward := Vector3(.955,0,-.296).normalized()
-    var board := Transform3D(Basis(Vector3.UP.cross(toward),Vector3.UP,toward),Vector3(-.845,1.872,5.965))*moved(Vector3.ZERO,Basis(Vector3.RIGHT,.42))
+    var board := Transform3D(Basis(Vector3.UP.cross(toward),Vector3.UP,toward),Vector3(-.845,1.880,5.965))*moved(Vector3.ZERO,Basis(Vector3.RIGHT,.80))
     s.at = board*moved(Vector3(0,-.010,0))
     s.use(s.WOOD,OAK,.3)
     s.slab(s.rectangle(.232,.330,.012),.009,.0025,.0025,2,2)
@@ -945,7 +946,8 @@ func moving(around: PackedVector3Array,rays: int) -> void:
         s.use(s.BRASS,YELLOW_BRASS,.6)
         s.lathe([Vector2(.0165,0),Vector2(.0165,.0070),Vector2(.0135,.0100)],.0008,18)
         s.use(s.WOOD,WALNUT,1.0)
-        s.lathe([Vector2(.0125,.0095),Vector2(.0160,.0150),Vector2(.0170,.0240),Vector2(.0155,.0360),Vector2(.0158,.0480),Vector2(.0185,.0620),Vector2(.0205,.0740),Vector2(.0195,.0850),Vector2(.0140,.0940),Vector2(.0060,.0980),Vector2(0,.0986)],.001,22,true))
+        s.lathe([Vector2(.0125,.0095),Vector2(.0160,.0150),Vector2(.0170,.0240),Vector2(.0155,.0360),Vector2(.0158,.0480),Vector2(.0185,.0620),Vector2(.0205,.0740),Vector2(.0195,.0850),Vector2(.0140,.0940),Vector2(.0060,.0980),Vector2(0,.0986)],.001,22,true)
+        arrow(TABLE+.2857-1.985,.0430,.0615,-.08))
     lever("CTRL_brake",Vector3(-.668,1.923,6.146),around,rays,func() -> void:
         s.use(s.BRASS,YELLOW_BRASS,.75)
         s.bar([[Vector3(0,.0060,.026),.024],[Vector3(0,.0060,.012),.038],[Vector3(0,.0060,-.014),.038],[Vector3(-.004,.0090,-.046),.026],[Vector3(-.0075,.0160,-.078),.020],[Vector3(-.0100,.0205,-.106),.019]],.0115,.0028)
@@ -958,7 +960,8 @@ func moving(around: PackedVector3Array,rays: int) -> void:
         s.use(s.BRASS,YELLOW_BRASS,.5)
         s.lathe([Vector2(.0120,0),Vector2(.0135,.0020),Vector2(.0135,.0090),Vector2(.0110,.0110)],.0008,18)
         s.use(s.GLOSS,CHERRY,.9,1.0)
-        s.lathe([Vector2(.0105,.0105),Vector2(.0138,.0170),Vector2(.0150,.0300),Vector2(.0142,.0480),Vector2(.0158,.0680),Vector2(.0178,.0850),Vector2(.0168,.0980),Vector2(.0110,.1060),Vector2(0,.1090)],.001,22))
+        s.lathe([Vector2(.0105,.0105),Vector2(.0138,.0170),Vector2(.0150,.0300),Vector2(.0142,.0480),Vector2(.0158,.0680),Vector2(.0178,.0850),Vector2(.0168,.0980),Vector2(.0110,.1060),Vector2(0,.1090)],.001,22)
+        arrow(TABLE+.2357-1.923,.0285,.0465,.095))
     lever("CTRL_reverser",Vector3(.416,1.687,6.148),around,rays,func() -> void:
         s.use(s.BRASS,YELLOW_BRASS,.7)
         s.lathe([Vector2(.0180,-.0005),Vector2(.0180,.0080),Vector2(.0140,.0120),Vector2(0,.0130)],.001,20)
@@ -972,7 +975,7 @@ func moving(around: PackedVector3Array,rays: int) -> void:
         s.lathe([Vector2(.0225,0),Vector2(.0225,.0070),Vector2(.0195,.0110),Vector2(0,.0120)],.001,24)
         s.at = moved(Vector3(0,.0160,0))
         s.box(Vector3(.0120,.0300,.0580),.0050,2,4)
-        s.at = moved(Vector3(0,.0312,-.0180))
+        s.at = moved(Vector3(0,.0312,.0180)) # Away from the driver, where the plate says that the power is off.
         s.use(s.GLOSS,PORCELAIN,.3)
         s.box(Vector3(.0030,.0008,.0160),.0003,2))
     lever("CTRL_wiper",Vector3(.106,1.925,6.704),around,rays,func() -> void:
@@ -996,7 +999,7 @@ func moving(around: PackedVector3Array,rays: int) -> void:
     scene.add_child(set_)
     set_.owner = scene
     s = sheet(5)
-    s.use(s.HAND,CHERRY)
+    s.use(s.HAND,CHERRY,0.0,0.0)
     s.box(Vector3(.0016,.0190,.0016),.0005)
     hang(s,"NEEDLE_radio",set_,Vector3(.063,.0915,.0570))
 
@@ -1007,6 +1010,15 @@ func lever(name: String,place: Vector3,around: PackedVector3Array,rays: int,draw
     for p in around: near.append(p-place)
     s.bake(near,rays)
     hang(s,name,scene,place)
+
+## The arrow that a handle turns right over the numbers, `low` from its place, around a boss as wide as `boss`. The handle
+## itself stands so much higher that from the seat it seems to point past them. Its knob hangs aside by the angle `aside`.
+func arrow(low: float,boss: float,tip: float,aside: float) -> void:
+    s.use(s.GLOSS,BLACK,.6)
+    s.at = moved(Vector3(0,low+.0005,0))
+    s.lathe([Vector2(boss,0),Vector2(boss+.0035,.0003),Vector2(boss+.0035,.0030),Vector2(boss,.0036)],.0006,36)
+    s.at = moved(Vector3(0,low+.0017,0),Basis(Vector3.UP,aside))
+    s.bar([[Vector3(0,0,-boss-.002),.0134],[Vector3(0,0,-tip),.0012]],.0024,.0005)
 
 ## Flat hands that turn about the axis of `dial`, which is [where across, how wide]; they point up when not turned.
 ## The shader gets the dial's width as the polish: the glass over the hand is domed just like that over the dial.

@@ -19,7 +19,7 @@ var lit_from := 1<<30
 var last_eye := Vector3.INF
 var last_camera: Camera3D
 var drift := Vector3.ZERO
-var tram_at := Transform3D()
+var tram_at := Transform3D(Basis.IDENTITY,Vector3.INF) # Not known yet: what the shaders were told last outlives a shift.
 var wiped_at := PackedFloat32Array() # weather_time when each strip was last wiped.
 var strips: ImageTexture
 var last_wiper_angle := -0.40
@@ -115,10 +115,7 @@ func update_weather(dt: float, camera: Camera3D, wiper: bool, paused: bool, spee
     if not paused: # The clouds drift on a dry day too.
         weather_time+=dt
         RenderingServer.global_shader_parameter_set("weather_time",weather_time)
-    if vehicle.global_transform!=tram_at:
-        tram_at=vehicle.global_transform
-        RenderingServer.global_shader_parameter_set("tram_inverse",Projection(tram_at.affine_inverse()))
-        RenderingServer.global_shader_parameter_set("tram_along",fposmod(along,route.AROUND*19.0)) # Lamps and houses go on in step.
+    follow_tram()
     if not splashes.visible: return
     var at := camera.global_position
     if last_camera!=camera or last_eye.distance_to(at)>3.0: drift=Vector3.ZERO # A cut, not a move.
@@ -139,6 +136,14 @@ func update_weather(dt: float, camera: Camera3D, wiper: bool, paused: bool, spee
         for i in 3:
             for side in [-1,1]: lamps.append(route.lamp_at(first+i,side))
         rain_material.set_shader_parameter("lamps",lamps)
+
+## Much is drawn by its place in the tram, so the shaders hear of every move in the same tick: a tick later,
+## at full speed, they would be a quarter of a metre off.
+func follow_tram() -> void:
+    if vehicle.global_transform==tram_at: return
+    tram_at=vehicle.global_transform
+    RenderingServer.global_shader_parameter_set("tram_inverse",Projection(tram_at.affine_inverse()))
+    RenderingServer.global_shader_parameter_set("tram_along",fposmod(along,route.AROUND*19.0)) # Lamps and houses go on in step.
 
 func strips_image() -> Image:
     return Image.create_from_data(STRIPS,1,false,Image.FORMAT_RF,wiped_at.to_byte_array())

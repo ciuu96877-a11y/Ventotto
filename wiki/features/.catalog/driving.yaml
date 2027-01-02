@@ -24,7 +24,7 @@ features:
   - name: Кабіна і прилади
     page: features/driving/cab.md
     links: [README.md, outputs/Ventotto/display.gd]
-    code: [outputs/Ventotto/cab.gd, outputs/Ventotto/driver.gd, outputs/Ventotto/hands.gd, outputs/Ventotto/main.gd, outputs/Ventotto/display.gd, outputs/Ventotto/souvenirs.gd, outputs/Ventotto/cab.gdshader, outputs/Ventotto/cab.tres, outputs/Ventotto/assets/import/cab_parts.gd, outputs/Ventotto/assets/import/cab_shapes.gd, outputs/Ventotto/assets/import/pack_vehicle.gd, outputs/Ventotto/assets/import/pack_details.gd, art/cab_textures.py]
+    code: [outputs/Ventotto/cab.gd, outputs/Ventotto/driver.gd, outputs/Ventotto/hands.gd, outputs/Ventotto/main.gd, outputs/Ventotto/display.gd, outputs/Ventotto/souvenirs.gd, outputs/Ventotto/cab.gdshader, outputs/Ventotto/cab.tres, outputs/Ventotto/assets/import/cab_parts.gd, outputs/Ventotto/assets/import/cab_shapes.gd, outputs/Ventotto/assets/import/pack_vehicle.gd, outputs/Ventotto/assets/import/pack_details.gd, outputs/Ventotto/assets/import/cab_print.json, outputs/Ventotto/assets/surfaces, outputs/Ventotto/assets/driver_cab.glb.import, art/cab_textures.py]
     tests: []
   - name: Фара, двірник і дзвінок
     page: features/driving/lights-wiper-bell.md
@@ -39,5 +39,5 @@ features:
   - name: Радіо в кабіні
     page: features/driving/radio.md
     links: [README.md, outputs/Ventotto/display.gd]
-    code: [outputs/Ventotto/radio.gd, outputs/Ventotto/shop.gd, outputs/Ventotto/main.gd, outputs/Ventotto/cab.gd, outputs/Ventotto/assets/import/cab_parts.gd, outputs/Ventotto/preferences.gd, outputs/Ventotto/assets/radio, art/radio_music.py]
+    code: [outputs/Ventotto/radio.gd, outputs/Ventotto/shop.gd, outputs/Ventotto/main.gd, outputs/Ventotto/cab.gd, outputs/Ventotto/cab.gdshader, outputs/Ventotto/assets/import/cab_parts.gd, outputs/Ventotto/preferences.gd, outputs/Ventotto/assets/radio, art/radio_music.py, art/cab_textures.py]
     tests: []
